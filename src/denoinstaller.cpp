@@ -53,17 +53,11 @@ QString DenoInstaller::path() const
 QString DenoInstaller::sharedPath() const
 {
     // Filmfaenger's copy, if that app downloaded one. Its AppDataLocation is
-    // ~/.local/share/harbour-filmfaenger/harbour-filmfaenger (unsandboxed apps
-    // do not get the org.tplabs prefix); the second path is just in case.
-    const QStringList candidates = QStringList()
-            << QDir::homePath() + QStringLiteral("/.local/share/harbour-filmfaenger/harbour-filmfaenger/deno/deno")
-            << QDir::homePath() + QStringLiteral("/.local/share/org.tplabs/harbour-filmfaenger/deno/deno");
-    for (const QString& path : candidates) {
-        if (QFileInfo(path).isExecutable()) {
-            return path;
-        }
-    }
-    return QString();
+    // ~/.local/share/harbour-filmfaenger/harbour-filmfaenger: unsandboxed apps
+    // get no organization prefix.
+    const QString shared = QDir::homePath()
+            + QStringLiteral("/.local/share/harbour-filmfaenger/harbour-filmfaenger/deno/deno");
+    return QFileInfo(shared).isExecutable() ? shared : QString();
 }
 
 QString DenoInstaller::effectivePath() const
