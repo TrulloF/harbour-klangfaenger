@@ -59,6 +59,16 @@ Page {
         return true
     }
 
+    // forgets the list and the link; downloaded files stay
+    function clearList() {
+        Backend.clearHistory()
+        tracks.clear()
+        settings.lastUrl = ""
+        app.albumTitle = ""
+        errorText = ""
+        updateCounts()
+    }
+
     function downloadAll() {
         errorText = ""
         if (!checkFormat()) return
@@ -156,6 +166,14 @@ Page {
             MenuItem {
                 text: "Einstellungen"
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
+            }
+            MenuItem {
+                visible: page.ready && app.trackCount > 0
+                enabled: !Backend.busy
+                text: "Liste leeren"
+                onClicked: Remorse.popupAction(page, "Liste wird geleert", function() {
+                    page.clearList()
+                })
             }
             MenuItem {
                 visible: page.ready && Clipboard.hasText

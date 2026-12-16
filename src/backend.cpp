@@ -442,3 +442,18 @@ void Backend::onJobFinished(int code, QProcess::ExitStatus status)
     emit busyChanged();
     emit jobFinished(command, status == QProcess::NormalExit && code == 0);
 }
+
+void Backend::clearHistory()
+{
+    if (m_job) {
+        return;
+    }
+    QFile::remove(saveFile());
+    QDir temp(QDir::homePath() + QStringLiteral("/.config/spotdl/temp"));
+    if (temp.exists()) {
+        const auto files = temp.entryList(QDir::Files);
+        for (const QString& name : files) {
+            temp.remove(name);
+        }
+    }
+}

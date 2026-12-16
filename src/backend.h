@@ -64,6 +64,8 @@ public:
     Q_INVOKABLE void pick(const QVariantMap& options, const QString& trackUrl, const QString& youtubeId);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE bool fileExists(const QString& path) const;
+    // forgets the last track list and spotDL's temporary files
+    Q_INVOKABLE void clearHistory();
 
 signals:
     void setupChanged();
