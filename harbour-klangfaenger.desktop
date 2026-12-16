@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-klangfaenger
+Exec=harbour-klangfaenger
+Name=Klangfänger
+Comment=Music downloader for Spotify links (spotDL)
+Comment[de]=Musik-Downloader für Spotify-Links (spotDL)
+
+[X-Sailjail]
+OrganizationName=org.tplabs
+ApplicationName=harbour-klangfaenger
+Permissions=Internet;Audio;Music;UserDirs;RemovableMedia
+Sandboxing=Disabled

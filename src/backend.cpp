@@ -1,0 +1,444 @@
+#include "backend.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QDebug>
+
+#include <signal.h>
+
+namespace {
+
+const char s_Script[] = "/usr/share/harbour-klangfaenger/backend/klangfaenger.py";
+// static ffmpeg 4.4 with LAME, the build spotDL's --download-ffmpeg fetches
+const char s_Mp3FfmpegUrl[] = "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-arm64";
+
+QProcessEnvironment processEnvironment()
+{
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("LC_ALL"), QStringLiteral("en_US.UTF-8"));
+    env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
+    return env;
+}
+
+// spotDL starts ffmpeg and more Python processes: stop the whole tree.
+void killTree(qint64 pid)
+{
+    QDir proc(QStringLiteral("/proc"));
+    const auto entries = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& entry : entries) {
+        bool ok = false;
+        const qint64 child = entry.toLongLong(&ok);
+        if (!ok) {
+            continue;
+        }
+        QFile stat(QStringLiteral("/proc/%1/stat").arg(child));
+        if (!stat.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const QByteArray line = stat.readAll();
+        // pid (comm) state ppid ...: comm may contain spaces, so start after ')'
+        const int close = line.lastIndexOf(')');
+        const QList<QByteArray> fields = line.mid(close + 2).split(' ');
+        if (fields.size() > 1 && fields.at(1).toLongLong() == pid) {
+            killTree(child);
+        }
+    }
+    ::kill(pid_t(pid), SIGTERM);
+}
+
+} // anon
+
+Backend::Backend(QObject* parent)
+    : QObject(parent)
+    , m_setupStatus(NotInstalled)
+    , m_setupStep(0)
+    , m_upgrade(false)
+{
+    if (QFileInfo(venvDir() + QStringLiteral("/bin/spotdl")).isExecutable()) {
+        m_setupStatus = Ready;
+        readVersion();
+    }
+}
+
+Backend::~Backend()
+{
+    if (m_job) {
+        killTree(m_job->processId());
+    }
+    if (m_setupProcess) {
+        killTree(m_setupProcess->processId());
+    }
+}
+
+QString Backend::venvDir() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/venv");
+}
+
+QString Backend::python() const
+{
+    return venvDir() + QStringLiteral("/bin/python");
+}
+
+QString Backend::script() const
+{
+    return QString::fromLatin1(s_Script);
+}
+
+QString Backend::saveFile() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/current.spotdl");
+}
+
+QString Backend::defaultMusicDir() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+}
+
+bool Backend::fileExists(const QString& path) const
+{
+    return !path.isEmpty() && QFileInfo::exists(path);
+}
+
+void Backend::readVersion()
+{
+    QProcess process;
+    process.setProcessEnvironment(processEnvironment());
+    process.start(venvDir() + QStringLiteral("/bin/spotdl"), QStringList() << QStringLiteral("--version"));
+    if (process.waitForFinished(30000) && process.exitCode() == 0) {
+        m_spotdlVersion = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    }
+}
+
+void Backend::setSetupLine(const QString& line)
+{
+    if (m_setupLine != line) {
+        m_setupLine = line;
+        emit setupLineChanged();
+    }
+}
+
+// --- setup ------------------------------------------------------------------
+
+void Backend::setup()
+{
+    if (m_setupProcess || m_job) {
+        return;
+    }
+    m_upgrade = m_setupStatus == Ready;
+    m_setupStatus = Installing;
+    m_setupError.clear();
+    m_setupStep = QFileInfo(python()).isExecutable() ? 1 : 0;
+    emit setupChanged();
+    runSetupStep();
+}
+
+void Backend::runSetupStep()
+{
+    QStringList args;
+    QString program;
+    switch (m_setupStep) {
+    case 0:
+        setSetupLine(QStringLiteral("Python-Umgebung wird angelegt…"));
+        program = QStringLiteral("/usr/bin/python3");
+        args << QStringLiteral("-m") << QStringLiteral("venv") << venvDir();
+        break;
+    case 1:
+        setSetupLine(m_upgrade ? QStringLiteral("spotDL wird aktualisiert…")
+                               : QStringLiteral("spotDL wird installiert…"));
+        program = python();
+        args << QStringLiteral("-m") << QStringLiteral("pip") << QStringLiteral("install")
+             << QStringLiteral("--disable-pip-version-check") << QStringLiteral("--progress-bar")
+             << QStringLiteral("off");
+        if (m_upgrade) {
+            args << QStringLiteral("--upgrade");
+        }
+        args << QStringLiteral("spotdl") << QStringLiteral("yt-dlp");
+        break;
+    default:
+        readVersion();
+        m_setupStatus = QFileInfo(venvDir() + QStringLiteral("/bin/spotdl")).isExecutable() ? Ready : NotInstalled;
+        setSetupLine(QString());
+        emit setupChanged();
+        return;
+    }
+
+    m_setupProcess = new QProcess(this);
+    m_setupProcess->setProcessEnvironment(processEnvironment());
+    m_setupProcess->setProcessChannelMode(QProcess::MergedChannels);
+    connect(m_setupProcess.data(), &QProcess::readyRead, this, &Backend::onSetupOutput);
+    connect(m_setupProcess.data(), static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+            this, &Backend::onSetupFinished);
+    m_setupProcess->start(program, args);
+}
+
+void Backend::onSetupOutput()
+{
+    const QStringList lines = QString::fromUtf8(m_setupProcess->readAll()).split(QLatin1Char('\n'), QString::SkipEmptyParts);
+    for (const QString& line : lines) {
+        qDebug() << "setup:" << line;
+        const QString text = line.trimmed();
+        if (text.startsWith(QLatin1String("Collecting ")) || text.startsWith(QLatin1String("Downloading "))
+                || text.startsWith(QLatin1String("Installing ")) || text.startsWith(QLatin1String("Successfully "))) {
+            setSetupLine(text);
+        }
+        if (text.startsWith(QLatin1String("ERROR"))) {
+            m_setupError = text;
+        }
+    }
+}
+
+void Backend::onSetupFinished(int code, QProcess::ExitStatus status)
+{
+    QProcess* process = m_setupProcess.data();
+    m_setupProcess.clear();
+    process->deleteLater();
+
+    if (status != QProcess::NormalExit || code != 0) {
+        if (m_setupError.isEmpty()) {
+            m_setupError = QStringLiteral("Einrichtung fehlgeschlagen (Code %1)").arg(code);
+        }
+        m_setupStatus = QFileInfo(venvDir() + QStringLiteral("/bin/spotdl")).isExecutable() ? Ready : NotInstalled;
+        setSetupLine(QString());
+        emit setupChanged();
+        return;
+    }
+    ++m_setupStep;
+    runSetupStep();
+}
+
+// --- jobs -------------------------------------------------------------------
+
+void Backend::startJob(const QString& command, const QStringList& args)
+{
+    if (m_job || m_setupStatus != Ready) {
+        return;
+    }
+    m_command = command;
+    m_jobBuffer.clear();
+    m_job = new QProcess(this);
+    m_job->setProcessEnvironment(processEnvironment());
+    m_job->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(m_job.data(), &QProcess::readyReadStandardOutput, this, &Backend::onJobOutput);
+    connect(m_job.data(), static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+            this, &Backend::onJobFinished);
+    QStringList all;
+    all << QStringLiteral("-I") << script() << command << args;
+    qDebug() << "job:" << python() << all;
+    m_job->start(python(), all);
+    emit busyChanged();
+}
+
+QStringList Backend::downloadArgs(const QVariantMap& options) const
+{
+    QStringList args;
+    args << QStringLiteral("--save-file") << saveFile()
+         << QStringLiteral("--dir") << options.value(QStringLiteral("dir")).toString()
+         << QStringLiteral("--output") << options.value(QStringLiteral("output")).toString()
+         << QStringLiteral("--format") << options.value(QStringLiteral("format")).toString();
+    const QString deno = options.value(QStringLiteral("deno")).toString();
+    if (!deno.isEmpty()) {
+        args << QStringLiteral("--deno") << deno;
+    }
+    const QString ffmpeg = options.value(QStringLiteral("ffmpeg")).toString();
+    if (!ffmpeg.isEmpty()) {
+        args << QStringLiteral("--ffmpeg") << ffmpeg;
+    }
+    return args;
+}
+
+void Backend::listTracks(const QString& url)
+{
+    startJob(QStringLiteral("list"), QStringList() << QStringLiteral("--save-file") << saveFile() << url.trimmed());
+}
+
+void Backend::status(const QString& dir, const QString& format)
+{
+    startJob(QStringLiteral("status"), QStringList() << QStringLiteral("--save-file") << saveFile()
+             << QStringLiteral("--dir") << dir << QStringLiteral("--format") << format);
+}
+
+// --- MP3 encoder ----------------------------------------------------------
+
+QString Backend::mp3Dir() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/ffmpeg");
+}
+
+QString Backend::mp3Ffmpeg() const
+{
+    const QString path = mp3Dir() + QStringLiteral("/ffmpeg");
+    return !m_mp3Reply && QFileInfo(path).isExecutable() ? path : QString();
+}
+
+void Backend::failMp3(const QString& message)
+{
+    qWarning() << "mp3 ffmpeg:" << message;
+    m_mp3File.close();
+    m_mp3File.remove();
+    m_mp3Error = message;
+    emit mp3Changed();
+}
+
+void Backend::installMp3()
+{
+    if (m_mp3Reply) {
+        return;
+    }
+    m_mp3Error.clear();
+    m_mp3Progress = 0;
+    if (!QDir().mkpath(mp3Dir())) {
+        failMp3(QStringLiteral("Ordner %1 kann nicht angelegt werden").arg(mp3Dir()));
+        return;
+    }
+    m_mp3File.setFileName(mp3Dir() + QStringLiteral("/ffmpeg.part"));
+    if (!m_mp3File.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        failMp3(m_mp3File.errorString());
+        return;
+    }
+    QNetworkRequest request(QUrl(QString::fromLatin1(s_Mp3FfmpegUrl)));
+    request.setRawHeader("User-Agent", "harbour-klangfaenger");
+    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    m_mp3Reply = m_nam.get(request);
+    connect(m_mp3Reply.data(), &QNetworkReply::readyRead, this, [this]() {
+        const QByteArray bytes = m_mp3Reply->readAll();
+        if (m_mp3File.write(bytes) != bytes.size()) {
+            m_mp3Reply->abort();
+        }
+    });
+    connect(m_mp3Reply.data(), &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
+        if (total > 0) {
+            m_mp3Progress = qreal(received) / qreal(total);
+            emit mp3Changed();
+        }
+    });
+    connect(m_mp3Reply.data(), &QNetworkReply::finished, this, &Backend::onMp3Finished);
+    emit mp3Changed();
+}
+
+void Backend::onMp3Finished()
+{
+    QNetworkReply* reply = m_mp3Reply.data();
+    m_mp3File.write(reply->readAll());
+    m_mp3Reply.clear();
+    reply->deleteLater();
+    const bool written = m_mp3File.flush() && m_mp3File.error() == QFileDevice::NoError;
+    m_mp3File.close();
+
+    if (reply->error() == QNetworkReply::OperationCanceledError && written) {
+        failMp3(QString());
+        return;
+    }
+    if (reply->error() != QNetworkReply::NoError) {
+        failMp3(reply->errorString());
+        return;
+    }
+    if (!written) {
+        failMp3(QStringLiteral("Kein Platz mehr frei"));
+        return;
+    }
+
+    m_mp3File.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    QProcess check;
+    check.start(m_mp3File.fileName(), QStringList() << QStringLiteral("-hide_banner") << QStringLiteral("-encoders"));
+    if (!check.waitForFinished(30000) || !check.readAllStandardOutput().contains("libmp3lame")) {
+        failMp3(QStringLiteral("Das geladene ffmpeg kann kein MP3"));
+        return;
+    }
+    const QString target = mp3Dir() + QStringLiteral("/ffmpeg");
+    QFile::remove(target);
+    if (!m_mp3File.rename(target)) {
+        failMp3(m_mp3File.errorString());
+        return;
+    }
+    emit mp3Changed();
+}
+
+void Backend::cancelMp3()
+{
+    if (m_mp3Reply) {
+        m_mp3Reply->abort();
+    }
+}
+
+void Backend::removeMp3()
+{
+    if (!m_mp3Reply) {
+        QDir(mp3Dir()).removeRecursively();
+        emit mp3Changed();
+    }
+}
+
+void Backend::download(const QVariantMap& options, const QStringList& only)
+{
+    QStringList args = downloadArgs(options);
+    if (!only.isEmpty()) {
+        args << QStringLiteral("--only") << only;
+    }
+    startJob(QStringLiteral("download"), args);
+}
+
+void Backend::findCandidates(const QString& trackUrl, const QString& deno)
+{
+    QStringList args;
+    args << QStringLiteral("--save-file") << saveFile() << QStringLiteral("--url") << trackUrl;
+    if (!deno.isEmpty()) {
+        args << QStringLiteral("--deno") << deno;
+    }
+    startJob(QStringLiteral("candidates"), args);
+}
+
+void Backend::pick(const QVariantMap& options, const QString& trackUrl, const QString& youtubeId)
+{
+    startJob(QStringLiteral("pick"), downloadArgs(options) << QStringLiteral("--url") << trackUrl
+             << QStringLiteral("--youtube-id") << youtubeId);
+}
+
+void Backend::cancel()
+{
+    if (m_job) {
+        killTree(m_job->processId());
+    }
+}
+
+void Backend::onJobOutput()
+{
+    m_jobBuffer += m_job->readAllStandardOutput();
+    int newline;
+    while ((newline = m_jobBuffer.indexOf('\n')) >= 0) {
+        const QByteArray line = m_jobBuffer.left(newline);
+        m_jobBuffer.remove(0, newline + 1);
+        const QJsonDocument doc = QJsonDocument::fromJson(line);
+        if (doc.isObject()) {
+            const QVariantMap map = doc.object().toVariantMap();
+            if (map.value(QStringLiteral("event")) == QLatin1String("log")) {
+                qDebug() << "spotdl:" << map.value(QStringLiteral("line")).toString();
+            }
+            emit event(map);
+        } else if (!line.trimmed().isEmpty()) {
+            qDebug() << "backend:" << line;
+        }
+    }
+}
+
+void Backend::onJobFinished(int code, QProcess::ExitStatus status)
+{
+    QProcess* process = m_job.data();
+    onJobOutput();
+    const QByteArray errors = process->readAllStandardError();
+    if (!errors.trimmed().isEmpty()) {
+        qWarning() << "backend stderr:" << errors;
+    }
+    m_job.clear();
+    process->deleteLater();
+    const QString command = m_command;
+    emit busyChanged();
+    emit jobFinished(command, status == QProcess::NormalExit && code == 0);
+}

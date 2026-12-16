@@ -1,0 +1,17 @@
+# Build artifacts
+Makefile
+*.o
+moc_*.cpp
+qrc_*.cpp
+/harbour-klangfaenger
+RPMS/
+documentation.list
+.sfdk/
+__pycache__/
+
+# Qt Creator
+*.pro.user
+*.pro.user.*
+
+# Claude Code
+.claude/

@@ -1,0 +1,375 @@
+"""Klangfaenger backend: Spotify links -> audio files, via spotDL and yt-dlp.
+
+Runs inside the app's virtual environment (spotdl, yt-dlp and mutagen are
+installed there). Talks to the app through JSON lines on stdout:
+
+    {"event": "tracks", "tracks": [...], "saveFile": "..."}
+    {"event": "state", "url": "<spotify track url>", "state": "busy|ok|missing", "file": "..."}
+    {"event": "log", "line": "..."}
+    {"event": "candidates", "url": "...", "candidates": [...]}
+    {"event": "error", "message": "..."}
+    {"event": "finished"}
+
+Based on spotdl-get.py (Windows): spotDL first, then a YouTube search with a
+duration check for every track spotDL did not find, downloaded as
+"youtube-url|spotify-url" so the file still gets the Spotify tags. Files are
+matched to tracks by the Spotify URL that spotDL writes into the WOAS tag.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+MAX_DURATION_DIFF = 4  # seconds between Spotify and YouTube
+LIST_TIMEOUT = 240     # editorial Spotify playlists hang forever
+
+BIN = Path(sys.executable).parent
+SPOTDL = BIN / "spotdl"
+
+ENV = dict(os.environ)
+ENV["COLUMNS"] = "1000"          # keep spotDL's lines from wrapping
+ENV["PYTHONIOENCODING"] = "utf-8"
+ENV["LC_ALL"] = "en_US.UTF-8"
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+
+
+def emit(event, **data):
+    data["event"] = event
+    print(json.dumps(data, ensure_ascii=False), flush=True)
+
+
+def track_id(url):
+    m = re.search(r"track[/:]([A-Za-z0-9]{22})", url or "")
+    return m.group(1) if m else None
+
+
+def norm(text):
+    text = unicodedata.normalize("NFKD", text.casefold())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9ß]+", " ", text).strip()
+
+
+def display_name(song):
+    # how spotDL names a song in its output
+    return f"{', '.join(song['artists'])} - {song['name']}"
+
+
+def spotdl_options(args):
+    opts = [
+        "--output", args.output,
+        "--format", args.format,
+        # Opus: keep the YouTube audio as it is; other formats are converted,
+        # "auto" keeps the bitrate of the source
+        "--bitrate", "disable" if args.format == "opus" else "auto",
+        "--ffmpeg", args.ffmpeg,
+        "--log-level", "INFO",
+        "--simple-tui",
+    ]
+    if args.deno:
+        opts += ["--yt-dlp-args", f"--js-runtimes deno:{args.deno}"]
+    return opts
+
+
+def run_logged(cmd, cwd=None, on_line=None):
+    proc = subprocess.Popen(cmd, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, encoding="utf-8",
+                            errors="replace")
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        emit("log", line=line)
+        if on_line:
+            on_line(line)
+    return proc.wait()
+
+
+# --- track list --------------------------------------------------------------
+
+def cmd_list(args):
+    save_file = Path(args.save_file)
+    save_file.parent.mkdir(parents=True, exist_ok=True)
+    if save_file.exists():
+        save_file.unlink()
+    cmd = [str(SPOTDL), "save", *args.urls, "--save-file", str(save_file)]
+    try:
+        proc = subprocess.run(cmd, env=ENV, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=LIST_TIMEOUT)
+        for line in (proc.stdout + proc.stderr).splitlines():
+            if line.strip():
+                emit("log", line=line.strip())
+    except subprocess.TimeoutExpired:
+        emit("error", message="Spotify antwortet nicht. Redaktionelle Spotify-Playlists "
+                              "(z. B. „Today's Top Hits“) gibt Spotify nicht heraus; "
+                              "eigene Playlists und Alben gehen.")
+        return 1
+    if not save_file.exists():
+        emit("error", message="Die Titelliste konnte nicht gelesen werden. "
+                              "Künstler-Links gehen nicht, bitte Album-Links verwenden.")
+        return 1
+    songs = json.loads(save_file.read_text(encoding="utf-8"))
+    emit_tracks(songs, save_file)
+    return 0
+
+
+def emit_tracks(songs, save_file):
+    tracks = [{
+        "name": s["name"],
+        "artists": s["artists"],
+        "album": s.get("album_name") or "",
+        "number": s.get("track_number") or 0,
+        "duration": s.get("duration") or 0,
+        "url": s["url"],
+        "cover": s.get("cover_url") or "",
+    } for s in songs]
+    emit("tracks", tracks=tracks, saveFile=str(save_file))
+
+
+def cmd_status(args):
+    """Track list of the last job and which tracks are already there."""
+    if not Path(args.save_file).exists():
+        return 0
+    songs = load_songs(args.save_file)
+    emit_tracks(songs, args.save_file)
+    report(songs, Path(args.dir), args.format)
+    return 0
+
+
+# --- present files -----------------------------------------------------------
+
+def present_track_ids(folder, fmt):
+    import mutagen
+
+    found = {}
+    if not folder.exists():
+        return found
+    for f in folder.rglob("*"):
+        # only files of the chosen format count: switching to another
+        # format downloads the tracks again
+        if f.suffix.lower() != "." + fmt:
+            continue
+        try:
+            audio = mutagen.File(f)
+        except Exception:
+            continue
+        if audio is None or audio.tags is None:
+            continue
+        for key, value in audio.tags.items():
+            values = value if isinstance(value, list) else [value]
+            for v in values:
+                text = getattr(v, "url", None) or (v.decode("utf-8", "replace")
+                                                   if isinstance(v, bytes) else str(v))
+                tid = track_id(text) if "spotify" in text else None
+                if tid:
+                    found[tid] = f
+    return found
+
+
+def report(songs, folder, fmt):
+    present = present_track_ids(folder, fmt)
+    for s in songs:
+        f = present.get(track_id(s["url"]))
+        emit("state", url=s["url"], state="ok" if f else "missing",
+             file=str(f) if f else "")
+    return present
+
+
+# --- YouTube fallback ----------------------------------------------------------
+
+def youtube_candidates(song, deno):
+    artists = song["artists"]
+    queries = [f"{' '.join(artists)} {song['name']}"]
+    if len(artists) > 1:
+        queries.append(f"{artists[0]} {song['name']}")
+    seen, results = set(), []
+    for q in queries:
+        cmd = [sys.executable, "-m", "yt_dlp", "--encoding", "utf-8", "--flat-playlist",
+               "--print", "%(id)s\t%(title)s\t%(channel)s\t%(duration)s",
+               f"ytsearch10:{q}"]
+        if deno:
+            cmd[3:3] = ["--js-runtimes", f"deno:{deno}"]
+        out = subprocess.run(cmd, env=ENV, capture_output=True, encoding="utf-8",
+                             errors="replace").stdout
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) != 4 or parts[0] in seen:
+                continue
+            seen.add(parts[0])
+            try:
+                dur = float(parts[3])
+            except ValueError:
+                continue
+            results.append({"id": parts[0], "title": parts[1],
+                            "channel": parts[2], "duration": dur})
+    return results
+
+
+def score(song, cand):
+    """Return a score, or None if the candidate does not fit."""
+    diff = abs(cand["duration"] - song["duration"])
+    name, title = norm(song["name"]), norm(cand["title"])
+    if diff > MAX_DURATION_DIFF or name not in title:
+        return None
+    s = -diff
+    channel = norm(cand["channel"])
+    if channel.endswith(" topic"):
+        s += 10
+    if title == name:
+        s += 5
+    if any(norm(a) in channel for a in song["artists"]):
+        s += 3
+    return s
+
+
+def download_pair(youtube_id, song, args):
+    query = f"https://music.youtube.com/watch?v={youtube_id}|{song['url']}"
+    cmd = [str(SPOTDL), *spotdl_options(args), "download", query]
+    run_logged(cmd, cwd=args.dir)
+
+
+def fallback(song, args):
+    cands = youtube_candidates(song, args.deno)
+    good = sorted(((score(song, c), c) for c in cands if score(song, c) is not None),
+                  key=lambda x: x[0], reverse=True)
+    if not good:
+        emit("log", line=f"Kein passendes YouTube-Ergebnis für {display_name(song)}")
+        return
+    best = good[0][1]
+    emit("log", line=f"Ersatz: {best['title']} | {best['channel']} | {best['duration']:.0f} s")
+    download_pair(best["id"], song, args)
+
+
+# --- commands --------------------------------------------------------------------
+
+def load_songs(save_file):
+    return json.loads(Path(save_file).read_text(encoding="utf-8"))
+
+
+def cmd_download(args):
+    folder = Path(args.dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    songs = load_songs(args.save_file)
+    if args.only:
+        songs = [s for s in songs if s["url"] in args.only]
+
+    present = report(songs, folder, args.format)
+    todo = [s for s in songs if track_id(s["url"]) not in present]
+    if todo:
+        by_name = {display_name(s): s["url"] for s in todo}
+        for s in todo:
+            emit("state", url=s["url"], state="busy", file="")
+
+        stages = {
+            "Searching for song": "Suche",
+            "Getting audio meta": "Suche",
+            "Downloading": "Lädt",
+            "Converting": "Wandelt um",
+            "Embedding metadata": "Schreibt Tags",
+        }
+
+        def on_line(line):
+            m = re.match(r"^(.+?): (" + "|".join(stages) + r")$", line)
+            if m and m.group(1) in by_name:
+                emit("stage", url=by_name[m.group(1)], stage=stages[m.group(2)])
+                return
+            m = re.match(r'^Downloaded "(.+?)":', line) or \
+                re.match(r'^Skipping (.+?) \(file already exists\)', line)
+            if m and m.group(1) in by_name:
+                emit("state", url=by_name[m.group(1)], state="ok", file="")
+
+        # The save file keeps spotDL from asking Spotify again.
+        sub = Path(args.save_file).with_suffix(".todo.spotdl")
+        sub.write_text(json.dumps(todo, ensure_ascii=False), encoding="utf-8")
+        cmd = [str(SPOTDL), *spotdl_options(args),
+               "--audio", "youtube-music", "youtube", "--threads", "2",
+               "download", str(sub)]
+        run_logged(cmd, cwd=args.dir, on_line=on_line)
+        sub.unlink(missing_ok=True)
+
+        present = present_track_ids(folder, args.format)
+        for s in todo:
+            if track_id(s["url"]) not in present:
+                emit("state", url=s["url"], state="busy", file="")
+                fallback(s, args)
+
+    report(songs, folder, args.format)
+    emit("finished")
+    return 0
+
+
+def cmd_candidates(args):
+    song = next(s for s in load_songs(args.save_file) if s["url"] == args.url)
+    cands = youtube_candidates(song, args.deno)
+    for c in cands:
+        c["fits"] = score(song, c) is not None
+        c["diff"] = round(c["duration"] - song["duration"])
+    cands.sort(key=lambda c: abs(c["duration"] - song["duration"]))
+    emit("candidates", url=args.url, candidates=cands)
+    return 0
+
+
+def cmd_pick(args):
+    song = next(s for s in load_songs(args.save_file) if s["url"] == args.url)
+    emit("state", url=song["url"], state="busy", file="")
+    download_pair(args.youtube_id, song, args)
+    report([song], Path(args.dir), args.format)
+    emit("finished")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("list")
+    p.add_argument("--save-file", required=True)
+    p.add_argument("urls", nargs="+")
+    p.set_defaults(func=cmd_list)
+
+    def download_args(p):
+        p.add_argument("--save-file", required=True)
+        p.add_argument("--dir", required=True)
+        p.add_argument("--output", default="{album}/{track-number} - {title}.{output-ext}")
+        p.add_argument("--format", default="opus")
+        p.add_argument("--deno", default="")
+        p.add_argument("--ffmpeg", default="/usr/bin/ffmpeg")
+
+    p = sub.add_parser("status")
+    p.add_argument("--save-file", required=True)
+    p.add_argument("--dir", required=True)
+    p.add_argument("--format", default="opus")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("download")
+    download_args(p)
+    p.add_argument("--only", nargs="*", default=[])
+    p.set_defaults(func=cmd_download)
+
+    p = sub.add_parser("candidates")
+    p.add_argument("--save-file", required=True)
+    p.add_argument("--url", required=True)
+    p.add_argument("--deno", default="")
+    p.set_defaults(func=cmd_candidates)
+
+    p = sub.add_parser("pick")
+    download_args(p)
+    p.add_argument("--url", required=True)
+    p.add_argument("--youtube-id", required=True)
+    p.set_defaults(func=cmd_pick)
+
+    args = ap.parse_args()
+    try:
+        return args.func(args)
+    except Exception as e:  # report instead of a silent traceback
+        emit("error", message=f"{type(e).__name__}: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
