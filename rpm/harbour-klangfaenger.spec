@@ -1,6 +1,6 @@
 Name:       harbour-klangfaenger
 Summary:    Music downloader for Spotify links (spotDL)
-Version:    0.1.4
+Version:    0.1.5
 Release:    1
 Group:      Qt/Qt
 License:    MIT
@@ -51,6 +51,12 @@ desktop-file-install --delete-original       \
   --dir %{buildroot}%{_datadir}/applications  \
    %{buildroot}%{_datadir}/applications/*.desktop
 
+# D-Bus activation for the share target: sailjail generates this file only
+# for sandboxed apps
+mkdir -p %{buildroot}%{_datadir}/dbus-1/services
+install -m 644 -p %{src_root}/io.github.trullof.harbour-klangfaenger.service \
+    %{buildroot}%{_datadir}/dbus-1/services/
+
 for size in 86x86 108x108 128x128 172x172; do
     mkdir -p %{buildroot}%{_datadir}/icons/hicolor/${size}/apps
     install -m 644 -p %{src_root}/icons/${size}/%{name}.png \
@@ -62,4 +68,5 @@ done
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
+%{_datadir}/dbus-1/services/io.github.trullof.harbour-klangfaenger.service
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

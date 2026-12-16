@@ -51,6 +51,34 @@ Page {
         Backend.listTracks(url)
     }
 
+    // a Spotify link shared from the browser or another app (ShareReceiver):
+    // it is loaded once spotDL is set up and nothing else runs
+    function loadSharedLink() {
+        if (ready && !Backend.busy && shareReceiver.hasPending) {
+            loadLink(shareReceiver.takePending())
+        }
+    }
+
+    onReadyChanged: loadSharedLink()
+
+    Connections {
+        target: shareReceiver
+        onPendingChanged: {
+            if (shareReceiver.hasPending) {
+                app.activate()
+                if (Backend.busy) {
+                    page.errorText = "Der geteilte Link wird geladen, sobald der laufende Vorgang fertig ist."
+                }
+            }
+            page.loadSharedLink()
+        }
+    }
+
+    Connections {
+        target: Backend
+        onBusyChanged: page.loadSharedLink()
+    }
+
     function checkFormat() {
         if (!app.formatReady) {
             errorText = "Für MP3 muss erst die MP3-Unterstützung in den Einstellungen geladen werden."
@@ -151,6 +179,8 @@ Page {
         if (ready) {
             Backend.status(app.musicDir(), settings.format)
         }
+        // a link shared while the app was closed (it waits while status runs)
+        loadSharedLink()
     }
 
     SilicaListView {

@@ -10,6 +10,7 @@
 
 #include "backend.h"
 #include "denoinstaller.h"
+#include "sharereceiver.h"
 
 static QObject* backendProvider(QQmlEngine*, QJSEngine*)
 {
@@ -28,7 +29,12 @@ Q_DECL_EXPORT int main(int argc, char* argv[])
     qmlRegisterSingletonType<DenoInstaller>("harbour.klangfaenger", 1, 0, "Deno", denoProvider);
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
+    // owned by the application, so it outlives the view and its QML
+    ShareReceiver* shareReceiver = new ShareReceiver(app.data());
+    view->rootContext()->setContextProperty(QStringLiteral("shareReceiver"), shareReceiver);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
+    // after the QML is loaded, so a share that started the app is not lost
+    shareReceiver->registerOnSessionBus();
     return app->exec();
 }

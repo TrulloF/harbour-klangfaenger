@@ -6,9 +6,18 @@ Exec=harbour-klangfaenger
 Name=Klangfänger
 Comment=Music downloader for Spotify links (spotDL)
 Comment[de]=Musik-Downloader für Spotify-Links (spotDL)
+# share target for Spotify links: the share sheet calls
+# io.github.trullof.harbour-klangfaenger at /share/spotify
+X-Share-Methods=spotify;
 
 [X-Sailjail]
 OrganizationName=io.github.trullof
 ApplicationName=harbour-klangfaenger
 Permissions=Internet;Audio;Music;UserDirs;RemovableMedia
 Sandboxing=Disabled
+
+[X-Share Method spotify]
+Description=Download music (Spotify link)
+Description[de]=Musik herunterladen (Spotify-Link)
+Capabilities=text/x-url;text/plain;
+SupportsMultipleFiles=false
