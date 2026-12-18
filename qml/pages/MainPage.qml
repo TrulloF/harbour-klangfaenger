@@ -38,9 +38,23 @@ Page {
         return m + ":" + (s < 10 ? "0" : "") + s
     }
 
-    function loadLink(url) {
-        url = url.trim()
+    // the Spotify link in a text (clipboard, text field), or ""
+    function spotifyLink(text) {
+        var uri = /^\s*spotify:(track|album|playlist|artist):([A-Za-z0-9]+)\s*$/.exec(text)
+        if (uri) {
+            return "https://open.spotify.com/" + uri[1] + "/" + uri[2]
+        }
+        var m = /(?:^|\s)(https?:\/\/)?((?:[a-z0-9-]+\.)*spotify\.(?:com|link)\/[^\s"'<>]+)/i.exec(text)
+        return m ? "https://" + m[2] : ""
+    }
+
+    function loadLink(text) {
+        if (!text.trim()) {
+            return
+        }
+        var url = spotifyLink(text)
         if (!url) {
+            errorText = "Das ist kein Spotify-Link."
             return
         }
         errorText = ""

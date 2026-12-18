@@ -85,6 +85,7 @@ private slots:
 private:
     QString venvDir() const;
     QString python() const;
+    bool spotdlInstalled() const;
     QString script() const;
     void readVersion();
     void runSetupStep();
