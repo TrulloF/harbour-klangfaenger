@@ -79,6 +79,25 @@ Page {
         onBusyChanged: page.loadSharedLink()
     }
 
+    // A track counts as present only inside the music folder (as in the
+    // backend's status), so one that was moved elsewhere can be loaded again.
+    Connections {
+        target: fileActions
+        onDone: {
+            if (op === "copy") {
+                return
+            }
+            var present = !!target && target.indexOf(app.musicDir() + "/") === 0
+            for (var i = 0; i < tracks.count; ++i) {
+                if (tracks.get(i).file === path) {
+                    tracks.setProperty(i, "file", present ? target : "")
+                    tracks.setProperty(i, "state", present ? "ok" : "missing")
+                }
+            }
+            page.updateCounts()
+        }
+    }
+
     function checkFormat() {
         if (!app.formatReady) {
             errorText = "Für MP3 muss erst die MP3-Unterstützung in den Einstellungen geladen werden."
@@ -375,6 +394,21 @@ Page {
                     visible: model.state === "ok" && !!model.file
                     text: "Abspielen"
                     onClicked: Qt.openUrlExternally("file://" + model.file)
+                }
+                MenuItem {
+                    visible: model.state === "ok" && !!model.file
+                    text: "Kopieren"
+                    onClicked: fileActions.transfer(model.file, false)
+                }
+                MenuItem {
+                    visible: model.state === "ok" && !!model.file
+                    text: "Verschieben"
+                    onClicked: fileActions.transfer(model.file, true)
+                }
+                MenuItem {
+                    visible: model.state === "ok" && !!model.file
+                    text: "Löschen"
+                    onClicked: fileActions.remove(page, model.file)
                 }
                 MenuItem {
                     visible: model.state !== "ok" && !Backend.busy

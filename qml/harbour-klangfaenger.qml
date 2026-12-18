@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import harbour.klangfaenger 1.0
 import "pages"
+import "components"
 
 ApplicationWindow {
     id: app
@@ -26,6 +27,8 @@ ApplicationWindow {
         property int layout: 0
         property string lastUrl: ""
     }
+
+    FileActions { id: fileActions } // copy, move, delete
 
     function musicDir() {
         return settings.musicDir ? settings.musicDir : Backend.defaultMusicDir
