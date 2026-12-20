@@ -55,6 +55,7 @@ public:
     // install, or update when already installed
     Q_INVOKABLE void setup();
     Q_INVOKABLE void listTracks(const QString& url);
+    Q_INVOKABLE void listAlbums(const QString& artistUrl);
     Q_INVOKABLE void status(const QString& dir, const QString& format);
     Q_INVOKABLE void installMp3();
     Q_INVOKABLE void cancelMp3();

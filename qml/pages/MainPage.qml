@@ -20,13 +20,19 @@ Page {
         return -1
     }
 
+    property int selectedCount: 0
+
     function updateCounts() {
         var ok = 0
+        var selected = 0
         for (var i = 0; i < tracks.count; ++i) {
             if (tracks.get(i).state === "ok") {
                 ++ok
+            } else if (tracks.get(i).selected) {
+                ++selected
             }
         }
+        selectedCount = selected
         app.okCount = ok
         app.trackCount = tracks.count
     }
@@ -58,11 +64,34 @@ Page {
             return
         }
         errorText = ""
+        if (/\/artist\/[A-Za-z0-9]+/.test(url)) {
+            // the track list stays until an album is chosen
+            Backend.listAlbums(url)
+            return
+        }
         settings.lastUrl = url
         tracks.clear()
         app.albumTitle = ""
         updateCounts()
         Backend.listTracks(url)
+    }
+
+    // The album list of an artist has arrived. It opens as soon as this page
+    // is in front and not moving.
+    property bool albumsPending: false
+
+    function showAlbums() {
+        if (albumsPending && status === PageStatus.Active && !pageStack.busy) {
+            albumsPending = false
+            pageStack.push(Qt.resolvedUrl("AlbumsPage.qml"), { "mainPage": page })
+        }
+    }
+
+    onStatusChanged: showAlbums()
+
+    Connections {
+        target: pageStack
+        onBusyChanged: page.showAlbums()
     }
 
     // a Spotify link shared from the browser or another app (ShareReceiver):
@@ -126,6 +155,8 @@ Page {
         tracks.clear()
         settings.lastUrl = ""
         app.albumTitle = ""
+        app.artistName = ""
+        app.artistAlbums = []
         errorText = ""
         updateCounts()
     }
@@ -134,6 +165,34 @@ Page {
         errorText = ""
         if (!checkFormat()) return
         Backend.download(app.downloadOptions(), [])
+    }
+
+    // tracks that are already there are left out
+    function selectAll(on) {
+        for (var i = 0; i < tracks.count; ++i) {
+            tracks.setProperty(i, "selected", on && tracks.get(i).state !== "ok")
+        }
+        updateCounts()
+    }
+
+    function selectedUrls() {
+        var urls = []
+        for (var i = 0; i < tracks.count; ++i) {
+            if (tracks.get(i).selected && tracks.get(i).state !== "ok") {
+                urls.push(tracks.get(i).url)
+            }
+        }
+        return urls
+    }
+
+    // a track stays selected until it is there, so a cancelled or failed
+    // download can be started again
+    function downloadSelected() {
+        errorText = ""
+        var urls = selectedUrls()
+        // an empty list would mean all tracks
+        if (urls.length === 0 || !checkFormat()) return
+        Backend.download(app.downloadOptions(), urls)
     }
 
     function retry(url) {
@@ -147,6 +206,7 @@ Page {
         onEvent: {
             switch (event.event) {
             case "tracks":
+                var wasSelected = selectedUrls()
                 tracks.clear()
                 var albums = {}
                 for (var i = 0; i < event.tracks.length; ++i) {
@@ -155,7 +215,8 @@ Page {
                     tracks.append({
                         "url": t.url, "name": t.name, "artists": t.artists.join(", "),
                         "album": t.album, "number": t.number, "duration": t.duration,
-                        "state": "", "stage": "", "file": ""
+                        "state": "", "stage": "", "file": "",
+                        "selected": wasSelected.indexOf(t.url) >= 0
                     })
                 }
                 var names = Object.keys(albums)
@@ -163,10 +224,19 @@ Page {
                                : event.tracks.length + " Titel aus " + names.length + " Alben"
                 updateCounts()
                 break
+            case "albums":
+                app.artistName = event.artist
+                app.artistAlbums = event.albums
+                albumsPending = true
+                showAlbums()
+                break
             case "state":
                 var index = indexOf(event.url)
                 if (index >= 0) {
-                    tracks.setProperty(index, "state", event.state)
+                    // "fehlt" is for tracks that could not be downloaded, not
+                    // for those nobody has asked for yet
+                    tracks.setProperty(index, "state",
+                                       event.state === "missing" && Backend.command === "status" ? "" : event.state)
                     tracks.setProperty(index, "stage", event.state === "busy" ? "Wartet" : "")
                     if (event.file) {
                         tracks.setProperty(index, "file", event.file)
@@ -192,6 +262,10 @@ Page {
             logLine = ""
             if (!ok && command !== "status" && !errorText) {
                 errorText = "Abgebrochen oder fehlgeschlagen."
+            }
+            if (ok && command === "list") {
+                // which of the tracks are already there
+                Backend.status(app.musicDir(), settings.format)
             }
         }
         onSetupChanged: {
@@ -237,6 +311,17 @@ Page {
                 onClicked: Remorse.popupAction(page, "Liste wird geleert", function() {
                     page.clearList()
                 })
+            }
+            MenuItem {
+                visible: page.ready && app.artistAlbums.length > 0
+                text: "Alben von " + app.artistName
+                onClicked: pageStack.push(Qt.resolvedUrl("AlbumsPage.qml"), { "mainPage": page })
+            }
+            MenuItem {
+                visible: page.ready && app.okCount < app.trackCount
+                enabled: !Backend.busy
+                text: page.selectedCount > 0 ? "Auswahl aufheben" : "Alle auswählen"
+                onClicked: page.selectAll(page.selectedCount === 0)
             }
             MenuItem {
                 visible: page.ready && Clipboard.hasText
@@ -312,7 +397,7 @@ Page {
                 id: urlField
                 width: parent.width
                 visible: page.ready
-                label: "Spotify-Link (Titel, Album oder Playlist)"
+                label: "Spotify-Link (Titel, Album, Playlist oder Künstler)"
                 placeholderText: "Spotify-Link einfügen"
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 text: settings.lastUrl
@@ -351,8 +436,8 @@ Page {
                 }
                 Button {
                     visible: !Backend.busy && app.trackCount > 0 && app.okCount < app.trackCount
-                    text: "Alle laden"
-                    onClicked: page.downloadAll()
+                    text: page.selectedCount > 0 ? "Laden (" + page.selectedCount + ")" : "Alle laden"
+                    onClicked: page.selectedCount > 0 ? page.downloadSelected() : page.downloadAll()
                 }
                 Button {
                     visible: Backend.busy && Backend.command !== "status"
@@ -364,7 +449,7 @@ Page {
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: BusyIndicatorSize.Medium
-                running: Backend.busy && Backend.command === "list"
+                running: Backend.busy && (Backend.command === "list" || Backend.command === "artist")
                 visible: running
             }
 
@@ -378,10 +463,14 @@ Page {
                 text: {
                     if (Backend.busy && Backend.command === "list")
                         return "Titelliste wird von Spotify geholt… das kann ein, zwei Minuten dauern."
+                    if (Backend.busy && Backend.command === "artist")
+                        return "Alben werden von Spotify geholt…"
                     if (app.trackCount === 0)
                         return ""
                     return app.okCount + " von " + app.trackCount + " Titeln vorhanden"
                             + (Backend.busy && page.logLine ? "\n" + page.logLine : "")
+                            + (!Backend.busy && page.selectedCount === 0 && app.okCount < app.trackCount
+                               ? "\nZum Auswählen einzelne Titel antippen." : "")
                 }
             }
 
@@ -402,6 +491,8 @@ Page {
             id: item
             contentHeight: Math.max(Theme.itemSizeMedium, textColumn.height + 2*Theme.paddingSmall)
             enabled: !Backend.busy || model.state === "ok"
+            readonly property bool marked: model.selected && model.state !== "ok"
+            highlighted: down || menuOpen || marked
 
             menu: ContextMenu {
                 MenuItem {
@@ -443,7 +534,8 @@ Page {
                 if (model.state === "ok" && model.file) {
                     Qt.openUrlExternally("file://" + model.file)
                 } else {
-                    openMenu()
+                    tracks.setProperty(index, "selected", !model.selected)
+                    page.updateCounts()
                 }
             }
 
@@ -476,11 +568,12 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 font.pixelSize: Theme.fontSizeSmall
-                color: model.state === "missing" ? Theme.errorColor
+                color: model.state === "missing" && !item.marked ? Theme.errorColor
                      : model.state === "ok" ? Theme.highlightColor : Theme.secondaryHighlightColor
                 text: model.state === "ok" ? "✓"
-                    : model.state === "missing" ? "fehlt"
-                    : model.state === "busy" ? model.stage : ""
+                    : model.state === "busy" && Backend.busy ? model.stage
+                    : item.marked ? "ausgewählt"
+                    : model.state === "missing" ? "fehlt" : ""
             }
         }
 

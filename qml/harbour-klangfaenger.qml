@@ -19,6 +19,10 @@ ApplicationWindow {
     property int trackCount: 0
     property int okCount: 0
 
+    // the last artist link, until the list is cleared or the app closed
+    property string artistName: ""
+    property var artistAlbums: []
+
     ConfigurationGroup {
         id: settings
         path: "/apps/harbour-klangfaenger"

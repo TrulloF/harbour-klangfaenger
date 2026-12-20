@@ -4,6 +4,7 @@ Runs inside the app's virtual environment (spotdl, yt-dlp and mutagen are
 installed there). Talks to the app through JSON lines on stdout:
 
     {"event": "tracks", "tracks": [...], "saveFile": "..."}
+    {"event": "albums", "artist": "...", "albums": [...]}
     {"event": "state", "url": "<spotify track url>", "state": "busy|ok|missing", "file": "..."}
     {"event": "log", "line": "..."}
     {"event": "candidates", "url": "...", "candidates": [...]}
@@ -22,11 +23,13 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import unicodedata
 from pathlib import Path
 
 MAX_DURATION_DIFF = 4  # seconds between Spotify and YouTube
 LIST_TIMEOUT = 240     # editorial Spotify playlists hang forever
+ARTIST_TIMEOUT = 60    # takes about 5 s
 
 BIN = Path(sys.executable).parent
 SPOTDL = BIN / "spotdl"
@@ -111,10 +114,84 @@ def cmd_list(args):
         return 1
     if not save_file.exists():
         emit("error", message="Die Titelliste konnte nicht gelesen werden. "
-                              "Künstler-Links gehen nicht, bitte Album-Links verwenden.")
+                              "Bitte den Link prüfen.")
         return 1
     songs = json.loads(save_file.read_text(encoding="utf-8"))
     emit_tracks(songs, save_file)
+    return 0
+
+
+# spotDL can list an artist too, but it looks up every album (a minute for 20)
+# and only sees the first ten of each kind. The web player's own query for the
+# discography delivers all of them at once.
+def discography(artist_id):
+    import spotapi
+
+    base = spotapi.Artist().base
+
+    def query(operation, **variables):
+        resp = base.client.post(
+            "https://api-partner.spotify.com/pathfinder/v1/query", authenticate=True,
+            params={
+                "operationName": operation,
+                "variables": json.dumps({"uri": f"spotify:artist:{artist_id}", **variables}),
+                "extensions": json.dumps({"persistedQuery": {
+                    "version": 1, "sha256Hash": base.part_hash(operation)}}),
+            })
+        if resp.fail:
+            raise RuntimeError(f"{operation}: {resp.error.string}")
+        return resp.response["data"]["artistUnion"]
+
+    name = query("queryArtistOverview", locale="de")["profile"]["name"]
+    albums, offset, total = [], 0, 1
+    while offset < total:
+        page = query("queryArtistDiscographyAll", offset=offset, limit=50,
+                     order="DATE_DESC")["discography"]["all"]
+        total = page["totalCount"]
+        if not page["items"]:
+            break
+        offset += len(page["items"])
+        for item in page["items"]:
+            # several releases in one item are editions of the same album
+            for a in item["releases"]["items"][:1]:
+                covers = (a.get("coverArt") or {}).get("sources") or []
+                covers.sort(key=lambda c: c.get("width") or 0)
+                fitting = [c for c in covers if (c.get("width") or 0) >= 200] or covers[-1:]
+                albums.append({
+                    "url": "https://open.spotify.com/album/" + a["id"],
+                    "name": a["name"],
+                    "type": a.get("type") or "",
+                    "year": (a.get("date") or {}).get("year") or 0,
+                    "tracks": (a.get("tracks") or {}).get("totalCount") or 0,
+                    "cover": fitting[0]["url"] if fitting else "",
+                })
+    # albums first, then EPs, singles, compilations; each newest first
+    order = {"ALBUM": 0, "EP": 1, "SINGLE": 2}
+    albums.sort(key=lambda a: order.get(a["type"], 3))
+    return name, albums
+
+
+def cmd_artist(args):
+    def give_up():
+        emit("error", message="Spotify antwortet nicht. Bitte später noch einmal versuchen.")
+        os._exit(1)
+
+    timer = threading.Timer(ARTIST_TIMEOUT, give_up)
+    timer.daemon = True
+    timer.start()
+    m = re.search(r"artist[/:]([A-Za-z0-9]{22})", args.url)
+    try:
+        if not m:
+            raise ValueError("no artist id")
+        name, albums = discography(m.group(1))
+    except Exception as e:
+        timer.cancel()
+        emit("log", line=f"{type(e).__name__}: {e}")
+        emit("error", message="Die Alben konnten nicht gelesen werden. "
+                              "Album-Links gehen weiterhin.")
+        return 1
+    timer.cancel()
+    emit("albums", artist=name, albums=albums)
     return 0
 
 
@@ -331,6 +408,10 @@ def main():
     p.add_argument("--save-file", required=True)
     p.add_argument("urls", nargs="+")
     p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("artist")
+    p.add_argument("url")
+    p.set_defaults(func=cmd_artist)
 
     def download_args(p):
         p.add_argument("--save-file", required=True)

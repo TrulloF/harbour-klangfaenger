@@ -300,6 +300,11 @@ void Backend::listTracks(const QString& url)
              << QStringLiteral("--") << url.trimmed());
 }
 
+void Backend::listAlbums(const QString& artistUrl)
+{
+    startJob(QStringLiteral("artist"), QStringList() << QStringLiteral("--") << artistUrl.trimmed());
+}
+
 void Backend::status(const QString& dir, const QString& format)
 {
     startJob(QStringLiteral("status"), QStringList() << QStringLiteral("--save-file") << saveFile()

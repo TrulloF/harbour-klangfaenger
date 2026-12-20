@@ -31,7 +31,7 @@ CoverBackground {
             visible: Backend.busy
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryColor
-            text: Backend.command === "list" ? "Liste wird geladen…" : "Lädt…"
+            text: Backend.command === "list" || Backend.command === "artist" ? "Liste wird geladen…" : "Lädt…"
         }
     }
 }

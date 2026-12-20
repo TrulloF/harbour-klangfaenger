@@ -26,7 +26,7 @@ Page {
                 width: parent.width - 2*x
                 wrapMode: Text.WordWrap
                 color: Theme.highlightColor
-                text: "Klangfänger lädt die Titel von Spotify-Links (Titel, Alben, Playlists) herunter. "
+                text: "Klangfänger lädt die Titel von Spotify-Links (Titel, Alben, Playlists, Künstler) herunter. "
                       + "Spotify liefert nur die Angaben zu den Titeln, die Musik kommt von YouTube Music. "
                       + "Titel, die spotDL nicht findet, sucht Klangfänger auf YouTube und nimmt nur "
                       + "Ergebnisse mit passender Länge."
