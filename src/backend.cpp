@@ -80,6 +80,9 @@ Backend::~Backend()
     if (m_job) {
         killTree(m_job->processId());
     }
+    if (m_albumsJob) {
+        killTree(m_albumsJob->processId());
+    }
     if (m_setupProcess) {
         killTree(m_setupProcess->processId());
     }
@@ -302,7 +305,43 @@ void Backend::listTracks(const QString& url)
 
 void Backend::listAlbums(const QString& artistUrl)
 {
-    startJob(QStringLiteral("artist"), QStringList() << QStringLiteral("--") << artistUrl.trimmed());
+    if (m_albumsJob || m_setupStatus != Ready) {
+        return;
+    }
+    m_albumsBuffer.clear();
+    m_albumsJob = new QProcess(this);
+    m_albumsJob->setProcessEnvironment(processEnvironment());
+    m_albumsJob->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(m_albumsJob.data(), &QProcess::readyReadStandardOutput, this, &Backend::onAlbumsOutput);
+    connect(m_albumsJob.data(), static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+            this, &Backend::onAlbumsFinished);
+    connect(m_albumsJob.data(), &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart && m_albumsJob) {     // finished() does not come
+            onAlbumsFinished(-1, QProcess::CrashExit);
+        }
+    });
+    m_albumsJob->start(python(), QStringList() << QStringLiteral("-I") << script()
+                       << QStringLiteral("artist") << QStringLiteral("--") << artistUrl.trimmed());
+    emit albumsBusyChanged();
+}
+
+void Backend::onAlbumsOutput()
+{
+    emitLines(m_albumsBuffer, m_albumsJob->readAllStandardOutput(), true);
+}
+
+void Backend::onAlbumsFinished(int code, QProcess::ExitStatus status)
+{
+    QProcess* process = m_albumsJob.data();
+    onAlbumsOutput();
+    m_albumsJob.clear();
+    process->deleteLater();
+    emit albumsBusyChanged();
+    if (status != QProcess::NormalExit || code != 0) {
+        QVariantMap map;
+        map.insert(QStringLiteral("event"), QStringLiteral("albumsFailed"));
+        emit event(map);
+    }
 }
 
 void Backend::status(const QString& dir, const QString& format)
@@ -465,16 +504,30 @@ void Backend::cancel()
 
 void Backend::onJobOutput()
 {
-    m_jobBuffer += m_job->readAllStandardOutput();
+    emitLines(m_jobBuffer, m_job->readAllStandardOutput(), false);
+}
+
+// Albums run beside the job: their errors become "albumsError" and their log
+// lines are not shown, so they do not mix with the download on the page.
+void Backend::emitLines(QByteArray& buffer, const QByteArray& data, bool albums)
+{
+    buffer += data;
     int newline;
-    while ((newline = m_jobBuffer.indexOf('\n')) >= 0) {
-        const QByteArray line = m_jobBuffer.left(newline);
-        m_jobBuffer.remove(0, newline + 1);
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+        const QByteArray line = buffer.left(newline);
+        buffer.remove(0, newline + 1);
         const QJsonDocument doc = QJsonDocument::fromJson(line);
         if (doc.isObject()) {
-            const QVariantMap map = doc.object().toVariantMap();
-            if (map.value(QStringLiteral("event")) == QLatin1String("log")) {
-                qDebug() << "spotdl:" << map.value(QStringLiteral("line")).toString();
+            QVariantMap map = doc.object().toVariantMap();
+            const QString name = map.value(QStringLiteral("event")).toString();
+            if (name == QLatin1String("log")) {
+                qDebug() << (albums ? "albums:" : "spotdl:") << map.value(QStringLiteral("line")).toString();
+                if (albums) {
+                    continue;
+                }
+            }
+            if (albums && name == QLatin1String("error")) {
+                map.insert(QStringLiteral("event"), QStringLiteral("albumsError"));
             }
             emit event(map);
         } else if (!line.trimmed().isEmpty()) {

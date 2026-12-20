@@ -20,6 +20,9 @@ class Backend : public QObject
     Q_PROPERTY(QString setupError READ setupError NOTIFY setupChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString command READ command NOTIFY busyChanged)
+    // the albums of an artist come from their own process, so they can be
+    // looked at while a download runs
+    Q_PROPERTY(bool albumsBusy READ albumsBusy NOTIFY albumsBusyChanged)
     Q_PROPERTY(QString saveFile READ saveFile CONSTANT)
     Q_PROPERTY(QString defaultMusicDir READ defaultMusicDir CONSTANT)
     // MP3 needs an ffmpeg with LAME: the static build spotDL also uses
@@ -45,6 +48,7 @@ public:
     QString setupError() const { return m_setupError; }
     bool busy() const { return m_job; }
     QString command() const { return m_command; }
+    bool albumsBusy() const { return m_albumsJob; }
     QString saveFile() const;
     QString defaultMusicDir() const;
     QString mp3Ffmpeg() const;
@@ -72,6 +76,7 @@ signals:
     void setupChanged();
     void setupLineChanged();
     void busyChanged();
+    void albumsBusyChanged();
     void event(const QVariantMap& event);
     void jobFinished(const QString& command, bool ok);
     void mp3Changed();
@@ -81,6 +86,8 @@ private slots:
     void onSetupFinished(int code, QProcess::ExitStatus status);
     void onJobOutput();
     void onJobFinished(int code, QProcess::ExitStatus status);
+    void onAlbumsOutput();
+    void onAlbumsFinished(int code, QProcess::ExitStatus status);
     void onMp3Finished();
 
 private:
@@ -91,6 +98,7 @@ private:
     void readVersion();
     void runSetupStep();
     void startJob(const QString& command, const QStringList& args);
+    void emitLines(QByteArray& buffer, const QByteArray& data, bool albums);
     QStringList downloadArgs(const QVariantMap& options) const;
     void setSetupLine(const QString& line);
 
@@ -105,6 +113,8 @@ private:
     QPointer<QProcess> m_setupProcess;
     QPointer<QProcess> m_job;
     QByteArray m_jobBuffer;
+    QPointer<QProcess> m_albumsJob;
+    QByteArray m_albumsBuffer;
     QString m_command;
     SetupStatus m_setupStatus;
     QString m_spotdlVersion;

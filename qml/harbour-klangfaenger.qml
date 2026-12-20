@@ -19,9 +19,72 @@ ApplicationWindow {
     property int trackCount: 0
     property int okCount: 0
 
-    // the last artist link, until the list is cleared or the app closed
+    // Albums of an artist, on the page attached to the right of the main
+    // page. wantedArtistUrl: the artist of the last artist link, or of the
+    // album in the track list; artistUrl: whose albums artistAlbums holds.
+    property string wantedArtistUrl: ""
+    property string artistUrl: ""
     property string artistName: ""
     property var artistAlbums: []
+    property string albumsRequestUrl: ""
+    property string albumsError: ""
+
+    function requestAlbums(url) {
+        if (Backend.albumsBusy) {
+            return
+        }
+        albumsRequestUrl = url
+        albumsError = ""
+        artistUrl = ""
+        artistName = ""
+        artistAlbums = []
+        Backend.listAlbums(url)
+    }
+
+    // Links waiting for the running job, each {url, name, detail, cover}. MainPage
+    // fetches and downloads them one after the other. Kept in memory only.
+    property var queue: []
+    // the queued entry being fetched and downloaded now, or null; it stays
+    // visible in the queue section until its download has ended
+    property var currentQueued: null
+
+    function queueIndex(url) {
+        for (var i = 0; i < queue.length; ++i) {
+            if (queue[i].url === url) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    function enqueue(url, name, detail, cover) {
+        if (queueIndex(url) < 0) {
+            queue = queue.concat([{ "url": url, "name": name || "", "detail": detail || linkKind(url),
+                                    "cover": cover || "" }])
+        }
+    }
+
+    // what a pasted or shared link is, for the queue
+    function linkKind(url) {
+        if (/\/playlist\//.test(url)) return "Playlist (Link)"
+        if (/\/track\//.test(url)) return "Einzelner Titel (Link)"
+        return "Album (Link)"
+    }
+
+    function dequeue(url) {
+        var i = queueIndex(url)
+        if (i >= 0) {
+            var copy = queue.slice()
+            copy.splice(i, 1)
+            queue = copy
+        }
+    }
+
+    function takeQueued() {
+        var first = queue[0]
+        queue = queue.slice(1)
+        return first
+    }
 
     ConfigurationGroup {
         id: settings

@@ -274,6 +274,7 @@ def emit_tracks(songs, save_file):
         "duration": s.get("duration") or 0,
         "url": s["url"],
         "cover": s.get("cover_url") or "",
+        "artistId": s.get("artist_id") or "",
     } for s in songs]
     emit("tracks", tracks=tracks, saveFile=str(save_file))
 

@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import harbour.klangfaenger 1.0
+import "../components"
 
 Page {
     id: page
@@ -64,9 +65,19 @@ Page {
             return
         }
         errorText = ""
+        if (Backend.busy && !/\/artist\/[A-Za-z0-9]+/.test(url)) {
+            // a track list cannot be fetched beside a job: it waits
+            app.enqueue(url, "", "")
+            return
+        }
         if (/\/artist\/[A-Za-z0-9]+/.test(url)) {
             // the track list stays until an album is chosen
-            Backend.listAlbums(url)
+            app.wantedArtistUrl = url
+            albumsPending = true
+            if (app.artistUrl !== url) {
+                app.requestAlbums(url)
+            }
+            updateAttached()
             return
         }
         settings.lastUrl = url
@@ -76,22 +87,67 @@ Page {
         Backend.listTracks(url)
     }
 
-    // The album list of an artist has arrived. It opens as soon as this page
-    // is in front and not moving.
-    property bool albumsPending: false
+    // --- queue (app.queue) ---
+    // The link of the queued album in progress: its list is fetched, then
+    // the status tells what is missing, then everything missing is loaded.
+    property string autoUrl: ""
 
-    function showAlbums() {
-        if (albumsPending && status === PageStatus.Active && !pageStack.busy) {
-            albumsPending = false
-            pageStack.push(Qt.resolvedUrl("AlbumsPage.qml"), { "mainPage": page })
+    function isArtistLink(url) {
+        return /\/artist\/[A-Za-z0-9]+/.test(url)
+    }
+
+    // a link that can be queued now, or ""
+    function queueableLink(text) {
+        var url = spotifyLink(text)
+        return url && !isArtistLink(url) && url !== settings.lastUrl && app.queueIndex(url) < 0 ? url : ""
+    }
+
+    function startNextQueued() {
+        app.currentQueued = null
+        while (app.queue.length > 0 && !Backend.busy) {
+            var next = app.takeQueued()
+            loadLink(next.url)
+            if (Backend.busy && Backend.command === "list") {
+                autoUrl = settings.lastUrl
+                app.currentQueued = next
+                return
+            }
         }
     }
 
-    onStatusChanged: showAlbums()
+    // The albums page is attached to the right (swipe left) as soon as there
+    // is an artist. After an artist link it opens by itself once its albums
+    // have arrived (albumsPending).
+    property bool albumsPending: false
+
+    function updateAttached() {
+        if (status !== PageStatus.Active || pageStack.busy) {
+            return
+        }
+        var want = ready && !!app.wantedArtistUrl
+        var attached = !!pageStack.nextPage(page)
+        if (want && !attached) {
+            pageStack.pushAttached(Qt.resolvedUrl("AlbumsPage.qml"), { "mainPage": page })
+        } else if (!want && attached) {
+            pageStack.popAttached()
+            return
+        }
+        if (want && albumsPending && app.artistUrl === app.wantedArtistUrl) {
+            albumsPending = false
+            pageStack.navigateForward()
+        }
+    }
+
+    onStatusChanged: updateAttached()
 
     Connections {
         target: pageStack
-        onBusyChanged: page.showAlbums()
+        onBusyChanged: page.updateAttached()
+    }
+
+    Connections {
+        target: app
+        onWantedArtistUrlChanged: page.updateAttached()
     }
 
     // a Spotify link shared from the browser or another app (ShareReceiver):
@@ -102,13 +158,22 @@ Page {
         }
     }
 
-    onReadyChanged: loadSharedLink()
+    onReadyChanged: {
+        loadSharedLink()
+        updateAttached()
+    }
 
     Connections {
         target: shareReceiver
         onPendingChanged: {
             if (shareReceiver.hasPending) {
                 app.activate()
+                var url = page.queueableLink(shareReceiver.pendingUrl)
+                if (url && ((Backend.busy && Backend.command !== "status") || app.queue.length > 0)) {
+                    shareReceiver.takePending()
+                    app.enqueue(url, "", "")
+                    return
+                }
                 if (Backend.busy) {
                     page.errorText = "Der geteilte Link wird geladen, sobald der laufende Vorgang fertig ist."
                 }
@@ -155,8 +220,11 @@ Page {
         tracks.clear()
         settings.lastUrl = ""
         app.albumTitle = ""
+        app.wantedArtistUrl = ""
+        app.artistUrl = ""
         app.artistName = ""
         app.artistAlbums = []
+        albumsPending = false
         errorText = ""
         updateCounts()
     }
@@ -219,16 +287,35 @@ Page {
                         "selected": wasSelected.indexOf(t.url) >= 0
                     })
                 }
+                // the artist of this album, for the albums page; an album
+                // chosen there keeps that artist (compilations have others)
+                var fromList = false
+                for (i = 0; i < app.artistAlbums.length; ++i) {
+                    fromList = fromList || app.artistAlbums[i].url === settings.lastUrl
+                }
+                if (!fromList && event.tracks.length > 0 && event.tracks[0].artistId) {
+                    app.wantedArtistUrl = "https://open.spotify.com/artist/" + event.tracks[0].artistId
+                }
                 var names = Object.keys(albums)
                 app.albumTitle = names.length === 1 ? names[0]
                                : event.tracks.length + " Titel aus " + names.length + " Alben"
                 updateCounts()
                 break
             case "albums":
+                app.artistUrl = app.albumsRequestUrl
                 app.artistName = event.artist
                 app.artistAlbums = event.albums
-                albumsPending = true
-                showAlbums()
+                updateAttached()
+                break
+            case "albumsError":
+                app.albumsError = event.message
+                albumsPending = false
+                break
+            case "albumsFailed":
+                if (!app.albumsError) {
+                    app.albumsError = "Die Alben konnten nicht gelesen werden."
+                }
+                albumsPending = false
                 break
             case "state":
                 var index = indexOf(event.url)
@@ -266,6 +353,22 @@ Page {
             if (ok && command === "list") {
                 // which of the tracks are already there
                 Backend.status(app.musicDir(), settings.format)
+            } else if (command === "list" && autoUrl) {
+                autoUrl = ""
+                startNextQueued()
+            } else if (command === "status" && autoUrl) {
+                // a queued album: load everything that is missing
+                autoUrl = ""
+                if (ok && app.okCount < app.trackCount) {
+                    downloadAll()
+                }
+                if (!Backend.busy) {
+                    startNextQueued()
+                }
+            } else if (command === "download" || command === "pick") {
+                startNextQueued()
+            } else if (!autoUrl && app.currentQueued && !Backend.busy) {
+                app.currentQueued = null
             }
         }
         onSetupChanged: {
@@ -295,6 +398,17 @@ Page {
         anchors.fill: parent
         model: page.ready ? tracks : null
 
+        // ListView lets a growing header (queue, messages) grow upwards out
+        // of view and keeps the first track in place: at the top, stay there.
+        property bool keepTop: true
+        onMovementEnded: keepTop = contentY - originY < Theme.paddingLarge
+        onOriginYChanged: if (keepTop) keepTopTimer.restart()
+        Timer {
+            id: keepTopTimer
+            interval: 0
+            onTriggered: list.positionViewAtBeginning()
+        }
+
         PullDownMenu {
             MenuItem {
                 text: "Über Klangfänger"
@@ -313,9 +427,9 @@ Page {
                 })
             }
             MenuItem {
-                visible: page.ready && app.artistAlbums.length > 0
-                text: "Alben von " + app.artistName
-                onClicked: pageStack.push(Qt.resolvedUrl("AlbumsPage.qml"), { "mainPage": page })
+                visible: app.queue.length > 0
+                text: "Warteschlange leeren"
+                onClicked: app.queue = []
             }
             MenuItem {
                 visible: page.ready && app.okCount < app.trackCount
@@ -444,26 +558,34 @@ Page {
                     text: "Abbrechen"
                     onClicked: Backend.cancel()
                 }
+                Button {
+                    visible: Backend.busy && Backend.command !== "status" && !!page.queueableLink(urlField.text)
+                    text: "Später laden"
+                    onClicked: {
+                        app.enqueue(page.queueableLink(urlField.text), "", "")
+                        urlField.text = settings.lastUrl
+                    }
+                }
             }
 
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: BusyIndicatorSize.Medium
-                running: Backend.busy && (Backend.command === "list" || Backend.command === "artist")
+                running: (Backend.busy && Backend.command === "list") || (Backend.albumsBusy && page.albumsPending)
                 visible: running
             }
 
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2*x
-                visible: page.ready && (Backend.busy || app.trackCount > 0)
+                visible: page.ready && (Backend.busy || app.trackCount > 0 || (Backend.albumsBusy && page.albumsPending))
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryHighlightColor
                 text: {
                     if (Backend.busy && Backend.command === "list")
                         return "Titelliste wird von Spotify geholt… das kann ein, zwei Minuten dauern."
-                    if (Backend.busy && Backend.command === "artist")
+                    if (Backend.albumsBusy && page.albumsPending)
                         return "Alben werden von Spotify geholt…"
                     if (app.trackCount === 0)
                         return ""
@@ -482,6 +604,76 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.errorColor
                 text: page.errorText
+            }
+
+            Column {
+                width: parent.width
+                visible: page.ready && (app.queue.length > 0 || !!app.currentQueued)
+
+                SectionHeader {
+                    readonly property int count: app.queue.length + (app.currentQueued ? 1 : 0)
+                    text: "Warteschlange: " + (count === 1 ? "1 Album" : count + " Alben")
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2*x
+                    visible: app.queue.length > 0
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryHighlightColor
+                    text: Backend.busy
+                          ? "Die Alben werden nacheinander vollständig geladen."
+                          : "Die Alben warten. Mit „Starten“ geht es los."
+                }
+
+                // the queued entry in progress: it stays here until it is done
+                QueueEntry {
+                    visible: !!app.currentQueued
+                    entry: app.currentQueued
+                    running: true
+                    fallbackName: app.albumTitle
+                    statusText: Backend.busy && Backend.command === "list" ? "Titelliste wird geholt"
+                              : Backend.busy && Backend.command === "download"
+                                ? "Lädt, " + app.okCount + " von " + app.trackCount + " Titeln vorhanden"
+                              : "Läuft"
+                    menu: ContextMenu {
+                        MenuItem {
+                            text: "Abbrechen"
+                            onClicked: Backend.cancel()
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: app.queue
+
+                    QueueEntry {
+                        entry: modelData
+                        statusText: "Wartet"
+                        menu: ContextMenu {
+                            MenuItem {
+                                text: "Entfernen"
+                                onClicked: app.dequeue(modelData.url)
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !Backend.busy
+                    text: "Starten"
+                    onClicked: {
+                        page.errorText = ""
+                        if (page.checkFormat()) page.startNextQueued()
+                    }
+                }
+
+                SectionHeader {
+                    visible: tracks.count > 0
+                    text: "Titel" + (app.albumTitle ? " von „" + app.albumTitle + "“" : "")
+                }
             }
 
             Item { width: 1; height: Theme.paddingSmall }

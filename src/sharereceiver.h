@@ -17,6 +17,7 @@ class ShareReceiver : public QObject, protected QDBusContext
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.sailfishos.share")
     Q_PROPERTY(bool hasPending READ hasPending NOTIFY pendingChanged)
+    Q_PROPERTY(QString pendingUrl READ pendingUrl NOTIFY pendingChanged)
 
 public:
     explicit ShareReceiver(QObject* parent = nullptr);
@@ -25,6 +26,7 @@ public:
     bool registerOnSessionBus();
 
     bool hasPending() const { return !m_pending.isEmpty(); }
+    QString pendingUrl() const { return m_pending.isEmpty() ? QString() : m_pending.last(); }
     // the most recent shared link; older ones are dropped, as the page
     // shows one list at a time
     Q_INVOKABLE QString takePending();

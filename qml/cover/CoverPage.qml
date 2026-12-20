@@ -33,5 +33,14 @@ CoverBackground {
             color: Theme.secondaryColor
             text: Backend.command === "list" || Backend.command === "artist" ? "Liste wird geladen…" : "Lädt…"
         }
+
+        Label {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            visible: app.queue.length > 0
+            font.pixelSize: Theme.fontSizeExtraSmall
+            color: Theme.secondaryColor
+            text: app.queue.length === 1 ? "1 wartet" : app.queue.length + " warten"
+        }
     }
 }
