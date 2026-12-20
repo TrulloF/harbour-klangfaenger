@@ -21,15 +21,20 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
+import time
 import unicodedata
 from pathlib import Path
 
 MAX_DURATION_DIFF = 4  # seconds between Spotify and YouTube
 LIST_TIMEOUT = 240     # editorial Spotify playlists hang forever
 ARTIST_TIMEOUT = 60    # takes about 5 s
+STALL_SEARCH = 150     # s without output while spotDL looks for a song
+STALL_TRANSFER = 600   # s without output while it downloads or converts
+SEARCH_TIMEOUT = 90    # one YouTube search of the fallback
 
 BIN = Path(sys.executable).parent
 SPOTDL = BIN / "spotdl"
@@ -63,6 +68,30 @@ def display_name(song):
     return f"{', '.join(song['artists'])} - {song['name']}"
 
 
+def has_ipv4_route():
+    try:
+        with open("/proc/net/route") as f:
+            return any(line.split()[1] == "00000000" for line in list(f)[1:])
+    except (OSError, IndexError):
+        return False
+
+
+def ytdlp_args(deno):
+    """Options for every yt-dlp run.
+
+    Some of YouTube's stream servers get an IPv6 address on the J2's network
+    that never answers, and yt-dlp does not fall back to IPv4: it retries the
+    connection for minutes and fails (seen 2026-12-20). Over IPv4 the same
+    download takes seconds. A network with IPv6 only keeps the default.
+    """
+    opts = []
+    if has_ipv4_route():
+        opts.append("--force-ipv4")
+    if deno:
+        opts += ["--js-runtimes", f"deno:{deno}"]
+    return opts
+
+
 def spotdl_options(args):
     opts = [
         "--output", args.output,
@@ -74,23 +103,64 @@ def spotdl_options(args):
         "--log-level", "INFO",
         "--simple-tui",
     ]
-    if args.deno:
-        opts += ["--yt-dlp-args", f"--js-runtimes deno:{args.deno}"]
+    ytdlp = ytdlp_args(args.deno)
+    if ytdlp:
+        opts += ["--yt-dlp-args", " ".join(ytdlp)]
     return opts
 
 
+def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def run_logged(cmd, cwd=None, on_line=None):
+    """Run spotDL and pass its lines on. Returns its exit code, or None when
+    it hung and was stopped.
+
+    spotDL can wait for a server that does not answer for half an hour,
+    without any output and without using the CPU (seen on the J2 with a
+    Google address over IPv6). When it is silent for too long, its whole
+    process group is stopped, so the caller can go on with the next step.
+    """
+    # own process group: spotDL starts yt-dlp, ffmpeg and Deno
     proc = subprocess.Popen(cmd, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, encoding="utf-8",
-                            errors="replace")
-    for line in proc.stdout:
-        line = line.strip()
-        if not line:
-            continue
-        emit("log", line=line)
-        if on_line:
-            on_line(line)
-    return proc.wait()
+                            errors="replace", start_new_session=True)
+    last = {"time": time.monotonic(), "limit": STALL_SEARCH}
+    hung = threading.Event()
+
+    def watch():
+        while proc.poll() is None:
+            if time.monotonic() - last["time"] > last["limit"]:
+                hung.set()
+                kill_group(proc)
+                return
+            time.sleep(5)
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        for line in proc.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            last["time"] = time.monotonic()
+            # downloading and converting a long track may take a while
+            last["limit"] = STALL_TRANSFER if line.endswith(
+                (": Downloading", ": Converting", ": Embedding metadata")) else STALL_SEARCH
+            emit("log", line=line)
+            if on_line:
+                on_line(line)
+    finally:
+        if proc.poll() is None and hung.is_set():
+            kill_group(proc)
+    code = proc.wait()
+    if hung.is_set():
+        emit("log", line="spotDL antwortet nicht mehr und wurde beendet")
+        return None
+    return code
 
 
 # --- track list --------------------------------------------------------------
@@ -269,10 +339,13 @@ def youtube_candidates(song, deno):
         cmd = [sys.executable, "-m", "yt_dlp", "--encoding", "utf-8", "--flat-playlist",
                "--print", "%(id)s\t%(title)s\t%(channel)s\t%(duration)s",
                f"ytsearch10:{q}"]
-        if deno:
-            cmd[3:3] = ["--js-runtimes", f"deno:{deno}"]
-        out = subprocess.run(cmd, env=ENV, capture_output=True, encoding="utf-8",
-                             errors="replace").stdout
+        cmd[3:3] = ytdlp_args(deno)
+        try:
+            out = subprocess.run(cmd, env=ENV, capture_output=True, encoding="utf-8",
+                                 errors="replace", timeout=SEARCH_TIMEOUT).stdout
+        except subprocess.TimeoutExpired:
+            emit("log", line=f"YouTube-Suche antwortet nicht: {q}")
+            continue
         for line in out.splitlines():
             parts = line.split("\t")
             if len(parts) != 4 or parts[0] in seen:
