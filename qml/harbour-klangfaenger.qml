@@ -42,11 +42,44 @@ ApplicationWindow {
     }
 
     // Links waiting for the running job, each {url, name, detail, cover}. MainPage
-    // fetches and downloads them one after the other. Kept in memory only.
+    // fetches and downloads them one after the other. Stored in the settings
+    // (savedQueue) with the entry in progress first, so after a restart that
+    // one comes first again; the queue then waits for "Starten".
     property var queue: []
     // the queued entry being fetched and downloaded now, or null; it stays
     // visible in the queue section until its download has ended
     property var currentQueued: null
+    property bool queueRestored: false
+
+    function saveQueue() {
+        if (!queueRestored) {
+            return
+        }
+        var all = (currentQueued ? [currentQueued] : []).concat(queue)
+        settings.savedQueue = all.length > 0 ? JSON.stringify(all) : ""
+    }
+
+    onQueueChanged: saveQueue()
+    onCurrentQueuedChanged: saveQueue()
+
+    Component.onCompleted: {
+        var restored = []
+        try {
+            var parsed = settings.savedQueue ? JSON.parse(settings.savedQueue) : []
+            for (var i = 0; i < parsed.length; ++i) {
+                var e = parsed[i]
+                if (e && typeof e.url === "string" && /^https:\/\/open\.spotify\.com\//.test(e.url)) {
+                    restored.push({ "url": e.url, "name": String(e.name || ""),
+                                    "detail": String(e.detail || ""), "cover": String(e.cover || "") })
+                }
+            }
+        } catch (err) {
+            console.warn("stored queue unreadable:", err)
+        }
+        queue = restored
+        queueRestored = true
+        saveQueue()
+    }
 
     function queueIndex(url) {
         for (var i = 0; i < queue.length; ++i) {
@@ -93,6 +126,7 @@ ApplicationWindow {
         property string format: "opus"
         property int layout: 0
         property string lastUrl: ""
+        property string savedQueue: ""      // JSON list of queue entries
     }
 
     FileActions { id: fileActions } // copy, move, delete
