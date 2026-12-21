@@ -411,10 +411,6 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: "Über Klangfänger"
-                onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml"))
-            }
-            MenuItem {
                 text: "Einstellungen"
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
@@ -427,20 +423,19 @@ Page {
                 })
             }
             MenuItem {
-                visible: app.queue.length > 0
-                text: "Warteschlange leeren"
-                onClicked: app.queue = []
-            }
-            MenuItem {
                 visible: page.ready && app.okCount < app.trackCount
                 enabled: !Backend.busy
                 text: page.selectedCount > 0 ? "Auswahl aufheben" : "Alle auswählen"
                 onClicked: page.selectAll(page.selectedCount === 0)
             }
             MenuItem {
-                visible: page.ready && Clipboard.hasText
-                text: "Link aus der Zwischenablage laden"
-                enabled: !Backend.busy
+                // while a job runs, loadLink() puts the link into the queue
+                visible: page.ready && Clipboard.hasText && !!page.spotifyLink(Clipboard.text)
+                enabled: !Backend.busy || (Backend.command !== "status"
+                                           && (page.isArtistLink(page.spotifyLink(Clipboard.text))
+                                               || !!page.queueableLink(Clipboard.text)))
+                text: Backend.busy && !page.isArtistLink(page.spotifyLink(Clipboard.text))
+                      ? "Link aus der Zwischenablage später laden" : "Link aus der Zwischenablage laden"
                 onClicked: page.loadLink(Clipboard.text)
             }
         }
@@ -660,13 +655,21 @@ Page {
                     }
                 }
 
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !Backend.busy
-                    text: "Starten"
-                    onClicked: {
-                        page.errorText = ""
-                        if (page.checkFormat()) page.startNextQueued()
+                ButtonLayout {
+                    Button {
+                        visible: !Backend.busy
+                        text: "Starten"
+                        onClicked: {
+                            page.errorText = ""
+                            if (page.checkFormat()) page.startNextQueued()
+                        }
+                    }
+                    Button {
+                        visible: app.queue.length > 0
+                        text: "Warteschlange leeren"
+                        onClicked: Remorse.popupAction(page, "Warteschlange wird geleert", function() {
+                            app.queue = []
+                        })
                     }
                 }
 
