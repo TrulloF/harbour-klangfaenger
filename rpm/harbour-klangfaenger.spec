@@ -1,6 +1,6 @@
 Name:       harbour-klangfaenger
 Summary:    Music downloader for Spotify links (spotDL)
-Version:    0.4.6
+Version:    0.4.9
 Release:    1
 Group:      Qt/Qt
 License:    MIT
@@ -17,6 +17,7 @@ Requires:   ffmpeg-tools
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
+BuildRequires:  pkgconfig(mlite5)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  desktop-file-utils

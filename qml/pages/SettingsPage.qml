@@ -189,7 +189,17 @@ Page {
                 onClicked: Deno.remove()
             }
 
-            SectionHeader { text: "spotDL" }
+            SectionHeader { text: "spotDL und yt-dlp" }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2*x
+                wrapMode: Text.WordWrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: "spotDL sucht die Titel, yt-dlp lädt sie von YouTube Music. Wenn YouTube etwas ändert, "
+                      + "hilft meist ein Update. yt-dlp kommt aus den täglichen Builds, dort sind Korrekturen zuerst."
+            }
 
             Label {
                 x: Theme.horizontalPageMargin
@@ -197,8 +207,10 @@ Page {
                 wrapMode: Text.WordWrap
                 color: Theme.highlightColor
                 text: Backend.setupStatus === Backend.Installing
-                      ? (Backend.setupLine || "spotDL wird aktualisiert…")
-                      : Backend.spotdlVersion ? "spotDL " + Backend.spotdlVersion + " ist eingerichtet."
+                      ? (Backend.setupLine || "spotDL und yt-dlp werden aktualisiert…")
+                      : Backend.spotdlVersion ? "spotDL " + Backend.spotdlVersion
+                                                + (Backend.ytdlpVersion ? " und yt-dlp " + Backend.ytdlpVersion : "")
+                                                + " sind eingerichtet."
                       : "spotDL ist nicht eingerichtet."
             }
 
@@ -216,17 +228,8 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: Backend.setupStatus === Backend.Ready
                 enabled: !Backend.busy
-                text: "spotDL aktualisieren"
+                text: "Beide aktualisieren"
                 onClicked: Backend.setup()
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2*x
-                wrapMode: Text.WordWrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryHighlightColor
-                text: "Wenn YouTube etwas ändert, hilft oft ein Update von spotDL und yt-dlp."
             }
         }
 

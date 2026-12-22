@@ -140,6 +140,17 @@ void Backend::readVersion()
     if (process.waitForFinished(30000) && process.exitCode() == 0) {
         m_spotdlVersion = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
     }
+    // yt-dlp's version from its package folder, without starting Python again
+    m_ytdlpVersion.clear();
+    const QStringList libs = QDir(venvDir() + QStringLiteral("/lib")).entryList(QStringList() << QStringLiteral("python3*"), QDir::Dirs);
+    for (const QString& lib : libs) {
+        const QStringList info = QDir(venvDir() + QStringLiteral("/lib/") + lib + QStringLiteral("/site-packages"))
+                .entryList(QStringList() << QStringLiteral("yt_dlp-*.dist-info"), QDir::Dirs);
+        if (!info.isEmpty()) {
+            m_ytdlpVersion = info.first().mid(7).section(QStringLiteral(".dist-info"), 0, 0);
+            m_ytdlpVersion.remove(QStringLiteral(".dev0"));
+        }
+    }
 }
 
 void Backend::setSetupLine(const QString& line)
@@ -177,7 +188,7 @@ void Backend::runSetupStep()
         args << QStringLiteral("-m") << QStringLiteral("venv") << QStringLiteral("--clear") << venvDir();
         break;
     case 1:
-        setSetupLine(m_upgrade ? QStringLiteral("spotDL wird aktualisiert…")
+        setSetupLine(m_upgrade ? QStringLiteral("spotDL und yt-dlp werden aktualisiert…")
                                : QStringLiteral("spotDL wird installiert…"));
         program = python();
         args << QStringLiteral("-m") << QStringLiteral("pip") << QStringLiteral("install")
@@ -186,7 +197,10 @@ void Backend::runSetupStep()
         if (m_upgrade) {
             args << QStringLiteral("--upgrade");
         }
-        args << QStringLiteral("spotdl") << QStringLiteral("yt-dlp");
+        // yt-dlp from its daily builds (".dev0" on PyPI): sites change often,
+        // fixes arrive there first. A pre-release in the specifier allows them
+        // for yt-dlp only; spotDL's own upper limit still applies.
+        args << QStringLiteral("spotdl") << QStringLiteral("yt-dlp[default]>=2026.10.21.dev0");
         break;
     default:
         readVersion();

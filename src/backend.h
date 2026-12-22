@@ -16,6 +16,7 @@ class Backend : public QObject
     Q_OBJECT
     Q_PROPERTY(SetupStatus setupStatus READ setupStatus NOTIFY setupChanged)
     Q_PROPERTY(QString spotdlVersion READ spotdlVersion NOTIFY setupChanged)
+    Q_PROPERTY(QString ytdlpVersion READ ytdlpVersion NOTIFY setupChanged)
     Q_PROPERTY(QString setupLine READ setupLine NOTIFY setupLineChanged)
     Q_PROPERTY(QString setupError READ setupError NOTIFY setupChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -44,6 +45,7 @@ public:
 
     SetupStatus setupStatus() const { return m_setupStatus; }
     QString spotdlVersion() const { return m_spotdlVersion; }
+    QString ytdlpVersion() const { return m_ytdlpVersion; }
     QString setupLine() const { return m_setupLine; }
     QString setupError() const { return m_setupError; }
     bool busy() const { return m_job; }
@@ -118,6 +120,7 @@ private:
     QString m_command;
     SetupStatus m_setupStatus;
     QString m_spotdlVersion;
+    QString m_ytdlpVersion;
     QString m_setupLine;
     QString m_setupError;
     int m_setupStep;

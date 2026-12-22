@@ -56,12 +56,16 @@ QString DenoInstaller::path() const
 
 QString DenoInstaller::sharedPath() const
 {
-    // Filmfaenger's copy, if that app downloaded one. Its AppDataLocation is
-    // ~/.local/share/harbour-filmfaenger/harbour-filmfaenger: unsandboxed apps
-    // get no organization prefix.
-    const QString shared = QDir::homePath()
-            + QStringLiteral("/.local/share/harbour-filmfaenger/harbour-filmfaenger/deno/deno");
-    return QFileInfo(shared).isExecutable() ? shared : QString();
+    // Filmfaenger's copy, if that app downloaded one: its AppDataLocation
+    // since 0.3.5, before that ~/.local/share/harbour-filmfaenger/harbour-filmfaenger
+    // (until Filmfaenger has started once after its update)
+    for (const QString& dir : { QStringLiteral("/.local/share/io.github.trullof/harbour-filmfaenger"),
+                                QStringLiteral("/.local/share/harbour-filmfaenger/harbour-filmfaenger") }) {
+        const QString shared = QDir::homePath() + dir + QStringLiteral("/deno/deno");
+        if (QFileInfo(shared).isExecutable())
+            return shared;
+    }
+    return QString();
 }
 
 QString DenoInstaller::effectivePath() const

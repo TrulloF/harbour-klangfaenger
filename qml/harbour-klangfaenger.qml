@@ -1,6 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
-import Nemo.Configuration 1.0
+import io.github.trullof 1.0
 import harbour.klangfaenger 1.0
 import "pages"
 import "components"
@@ -119,9 +119,10 @@ ApplicationWindow {
         return first
     }
 
-    ConfigurationGroup {
+    // ~/.config/io.github.trullof/harbour-klangfaenger/harbour-klangfaenger.conf; dconf up to 0.4.8
+    AppSettings {
         id: settings
-        path: "/apps/harbour-klangfaenger"
+        dconfPath: "/apps/harbour-klangfaenger"
         property string musicDir: ""
         property string format: "opus"
         property int layout: 0
