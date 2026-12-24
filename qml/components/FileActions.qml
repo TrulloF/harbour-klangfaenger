@@ -32,7 +32,7 @@ Item {
         var slot = 0
         for (var i = 0; i < mine.length; ++i) {
             if (path === mine[i].path || path.indexOf(mine[i].path + "/") === 0) {
-                Notices.show("Wird schon gelöscht", Notice.Short, Notice.Bottom)
+                Notices.show(qsTr("Wird schon gelöscht"), Notice.Short, Notice.Bottom)
                 return
             }
             slot = Math.max(slot, mine[i].slot + 1)
@@ -42,7 +42,7 @@ Item {
             action: action || function() { fileJobs.remove(path) }
         })
         bars = bars.concat([bar])
-        bar.execute("Lösche „%1“".arg(name || nameOf(path)))
+        bar.execute(qsTr("Lösche „%1“").arg(name || nameOf(path)))
     }
 
     // The bars move up when one above them is gone, but never under a finger:
@@ -89,19 +89,19 @@ Item {
         onChanged: if (fileJobs.busy && fileJobs.op && fileJobs.op !== "delete") progressTimer.restart()
         onFinished: {
             if (!ok) {
-                actions.pushWhenIdle(messageComponent, { title: "Fehler", message: error })
+                actions.pushWhenIdle(messageComponent, { title: qsTr("Fehler"), message: error })
                 return
             }
             var name = actions.nameOf(path)
-            var text = op === "copy" ? "„%1“ kopiert".arg(name)
-                     : op === "move" ? "„%1“ verschoben".arg(name)
-                     : "„%1“ gelöscht".arg(name)
+            var text = op === "copy" ? qsTr("„%1“ kopiert").arg(name)
+                     : op === "move" ? qsTr("„%1“ verschoben").arg(name)
+                     : qsTr("„%1“ gelöscht").arg(name)
             if (target && actions.nameOf(target) !== name)
-                text += ", neuer Name: „%1“".arg(actions.nameOf(target))
+                text += qsTr(", neuer Name: „%1“").arg(actions.nameOf(target))
             Notices.show(text, Notice.Long, Notice.Bottom)
             actions.done(op, path, target)
             if (error)
-                actions.pushWhenIdle(messageComponent, { title: "Hinweis", message: error })
+                actions.pushWhenIdle(messageComponent, { title: qsTr("Hinweis"), message: error })
         }
     }
 
@@ -111,8 +111,8 @@ Item {
             property string source
             property bool move
             property var companions: []
-            title: move ? "Verschieben nach" : "Kopieren nach"
-            dialogTitle: move ? "Verschieben" : "Kopieren"
+            title: move ? qsTr("Verschieben nach") : qsTr("Kopieren nach")
+            dialogTitle: move ? qsTr("Verschieben") : qsTr("Kopieren")
             onSelectedPathChanged: if (selectedPath) fileJobs.transfer(source, selectedPath, move, companions)
         }
     }
@@ -151,7 +151,7 @@ Item {
                 if (due)
                     action()
                 else if (owner && actions.bars[0] === bar)
-                    Notices.show("Löschen abgebrochen", Notice.Short, Notice.Bottom)
+                    Notices.show(qsTr("Löschen abgebrochen"), Notice.Short, Notice.Bottom)
             }
             onStateChanged: {
                 if (state === "active") {
@@ -201,8 +201,8 @@ Item {
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeLarge
                     color: Theme.highlightColor
-                    text: fileJobs.op === "move" ? "Verschiebe „%1“ …".arg(fileJobs.name)
-                                                 : "Kopiere „%1“ …".arg(fileJobs.name)
+                    text: fileJobs.op === "move" ? qsTr("Verschiebe „%1“ …").arg(fileJobs.name)
+                                                 : qsTr("Kopiere „%1“ …").arg(fileJobs.name)
                 }
                 ProgressBar {
                     width: parent.width
@@ -213,7 +213,7 @@ Item {
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Abbrechen"
+                    text: qsTr("Abbrechen")
                     onClicked: fileJobs.cancel()
                 }
             }

@@ -1,6 +1,6 @@
 Name:       harbour-klangfaenger
 Summary:    Music downloader for Spotify links (spotDL)
-Version:    0.4.9
+Version:    0.5.0
 Release:    1
 Group:      Qt/Qt
 License:    MIT
@@ -36,6 +36,7 @@ duration check.
 %build
 %qmake5 %{src_root}/harbour-klangfaenger.pro
 %make_build
+lrelease %{src_root}/harbour-klangfaenger.pro
 
 %install
 rm -rf %{buildroot}
@@ -44,6 +45,8 @@ install -m 755 harbour-klangfaenger %{buildroot}%{_bindir}/
 
 mkdir -p %{buildroot}%{_datadir}/%{name}/backend
 cp -r %{src_root}/qml %{buildroot}%{_datadir}/%{name}/
+mkdir -p %{buildroot}%{_datadir}/%{name}/translations
+install -m 644 -p %{src_root}/translations/%{name}-*.qm %{buildroot}%{_datadir}/%{name}/translations/
 install -m 644 -p %{src_root}/backend/klangfaenger.py %{buildroot}%{_datadir}/%{name}/backend/
 
 mkdir -p %{buildroot}%{_datadir}/applications

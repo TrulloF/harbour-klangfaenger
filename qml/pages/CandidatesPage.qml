@@ -59,8 +59,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryHighlightColor
-                text: "Tippe auf das passende Video. Achte auf die Länge: weicht sie stark ab, "
-                      + "ist es oft eine Live-Aufnahme oder ein Musikvideo mit Vorspann."
+                text: qsTr("Tippe auf das passende Video. Achte auf die Länge: weicht sie stark ab, ist es oft eine Live-Aufnahme oder ein Musikvideo mit Vorspann.")
             }
             Item { width: 1; height: Theme.paddingMedium }
         }
@@ -90,7 +89,7 @@ Page {
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
                     text: model.channel + " · " + page.formatDuration(model.duration)
-                          + (model.diff === 0 ? " · gleiche Länge"
+                          + (model.diff === 0 ? qsTr(" · gleiche Länge")
                              : " · " + (model.diff > 0 ? "+" : "") + model.diff + " s")
                 }
             }
@@ -98,7 +97,7 @@ Page {
 
         ViewPlaceholder {
             enabled: !page.searching && results.count === 0
-            text: "Nichts gefunden"
+            text: qsTr("Nichts gefunden")
         }
 
         BusyIndicator {

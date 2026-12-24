@@ -26,7 +26,8 @@ HEADERS += src/backend.h \
     src/denoinstaller.h \
     src/sharereceiver.h \
     src/filejobs.h \
-    src/fileops.h
+    src/fileops.h \
+    src/translation.h
 
 DISTFILES += qml/harbour-klangfaenger.qml \
     qml/cover/CoverPage.qml \
@@ -35,6 +36,12 @@ DISTFILES += qml/harbour-klangfaenger.qml \
     backend/klangfaenger.py \
     rpm/harbour-klangfaenger.spec \
     harbour-klangfaenger.desktop \
-    io.github.trullof.harbour-klangfaenger.service
+    io.github.trullof.harbour-klangfaenger.service \
+    translations/*.ts
+
+# The texts in the code are German; -de stays untranslated, -en is the
+# translation for every other language (src/translation.h).
+TRANSLATIONS += translations/harbour-klangfaenger-de.ts \
+    translations/harbour-klangfaenger-en.ts
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172

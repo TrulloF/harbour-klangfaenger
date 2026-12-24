@@ -1,4 +1,5 @@
 #include "backend.h"
+#include <QCoreApplication>
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -8,6 +9,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QLocale>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -27,6 +29,8 @@ QProcessEnvironment processEnvironment()
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("LC_ALL"), QStringLiteral("en_US.UTF-8"));
     env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
+    // the app's language for the script's own messages (LC_ALL is fixed above)
+    env.insert(QStringLiteral("KLANGFAENGER_LANG"), QLocale::system().name());
     return env;
 }
 
@@ -71,7 +75,7 @@ Backend::Backend(QObject* parent)
         m_setupStatus = Ready;
         readVersion();
     } else if (QFileInfo::exists(venvDir() + QStringLiteral("/bin/spotdl"))) {
-        m_setupError = QStringLiteral("Python wurde mit dem System aktualisiert. spotDL muss deshalb neu eingerichtet werden.");
+        m_setupError = QCoreApplication::translate("Backend", "Python wurde mit dem System aktualisiert. spotDL muss deshalb neu eingerichtet werden.");
     }
 }
 
@@ -182,14 +186,14 @@ void Backend::runSetupStep()
     QString program;
     switch (m_setupStep) {
     case 0:
-        setSetupLine(QStringLiteral("Python-Umgebung wird angelegt…"));
+        setSetupLine(QCoreApplication::translate("Backend", "Python-Umgebung wird angelegt…"));
         program = QStringLiteral("/usr/bin/python3");
         // --clear: nothing is left of an interrupted or outdated setup
         args << QStringLiteral("-m") << QStringLiteral("venv") << QStringLiteral("--clear") << venvDir();
         break;
     case 1:
-        setSetupLine(m_upgrade ? QStringLiteral("spotDL und yt-dlp werden aktualisiert…")
-                               : QStringLiteral("spotDL wird installiert…"));
+        setSetupLine(m_upgrade ? QCoreApplication::translate("Backend", "spotDL und yt-dlp werden aktualisiert…")
+                               : QCoreApplication::translate("Backend", "spotDL wird installiert…"));
         program = python();
         args << QStringLiteral("-m") << QStringLiteral("pip") << QStringLiteral("install")
              << QStringLiteral("--disable-pip-version-check") << QStringLiteral("--progress-bar")
@@ -218,7 +222,7 @@ void Backend::runSetupStep()
             this, &Backend::onSetupFinished);
     connect(m_setupProcess.data(), &QProcess::errorOccurred, this, [this, program](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart && m_setupProcess) {   // finished() does not come
-            m_setupError = QStringLiteral("%1 lässt sich nicht starten").arg(program);
+            m_setupError = QCoreApplication::translate("Backend", "%1 lässt sich nicht starten").arg(program);
             onSetupFinished(-1, QProcess::CrashExit);
         }
     });
@@ -249,7 +253,7 @@ void Backend::onSetupFinished(int code, QProcess::ExitStatus status)
 
     if (status != QProcess::NormalExit || code != 0) {
         if (m_setupError.isEmpty()) {
-            m_setupError = QStringLiteral("Einrichtung fehlgeschlagen (Code %1)").arg(code);
+            m_setupError = QCoreApplication::translate("Backend", "Einrichtung fehlgeschlagen (Code %1)").arg(code);
         }
         m_setupStatus = spotdlInstalled() ? Ready : NotInstalled;
         setSetupLine(QString());
@@ -282,7 +286,7 @@ void Backend::startJob(const QString& command, const QStringList& args)
         QVariantMap map;
         map.insert(QStringLiteral("event"), QStringLiteral("error"));
         map.insert(QStringLiteral("message"),
-                   QStringLiteral("spotDL lässt sich nicht starten. Bitte in den Einstellungen neu einrichten."));
+                   QCoreApplication::translate("Backend", "spotDL lässt sich nicht starten. Bitte in den Einstellungen neu einrichten."));
         emit event(map);
         onJobFinished(-1, QProcess::CrashExit);
     });
@@ -394,7 +398,7 @@ void Backend::installMp3()
     m_mp3Error.clear();
     m_mp3Progress = 0;
     if (!QDir().mkpath(mp3Dir())) {
-        failMp3(QStringLiteral("Ordner %1 kann nicht angelegt werden").arg(mp3Dir()));
+        failMp3(QCoreApplication::translate("Backend", "Ordner %1 kann nicht angelegt werden").arg(mp3Dir()));
         return;
     }
     m_mp3File.setFileName(mp3Dir() + QStringLiteral("/ffmpeg.part"));
@@ -440,7 +444,7 @@ void Backend::onMp3Finished()
         return;
     }
     if (!written) {
-        failMp3(QStringLiteral("Kein Platz mehr frei"));
+        failMp3(QCoreApplication::translate("Backend", "Kein Platz mehr frei"));
         return;
     }
 
@@ -448,7 +452,7 @@ void Backend::onMp3Finished()
     QCryptographicHash hash(QCryptographicHash::Sha256);
     if (!m_mp3File.open(QIODevice::ReadOnly) || !hash.addData(&m_mp3File)
             || hash.result().toHex() != s_Mp3FfmpegSha256) {
-        failMp3(QStringLiteral("Die Prüfsumme der geladenen Datei stimmt nicht"));
+        failMp3(QCoreApplication::translate("Backend", "Die Prüfsumme der geladenen Datei stimmt nicht"));
         return;
     }
     m_mp3File.close();
@@ -457,7 +461,7 @@ void Backend::onMp3Finished()
     QProcess check;
     check.start(m_mp3File.fileName(), QStringList() << QStringLiteral("-hide_banner") << QStringLiteral("-encoders"));
     if (!check.waitForFinished(30000) || !check.readAllStandardOutput().contains("libmp3lame")) {
-        failMp3(QStringLiteral("Das geladene ffmpeg kann kein MP3"));
+        failMp3(QCoreApplication::translate("Backend", "Das geladene ffmpeg kann kein MP3"));
         return;
     }
     const QString target = mp3Dir() + QStringLiteral("/ffmpeg");

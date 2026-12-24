@@ -25,7 +25,7 @@ Page {
     onStatusChanged: fetchIfNeeded()
 
     readonly property var typeNames: ({
-        "ALBUM": "Album", "EP": "EP", "SINGLE": "Single", "COMPILATION": "Sammlung"
+        "ALBUM": qsTr("Album"), "EP": "EP", "SINGLE": qsTr("Single"), "COMPILATION": qsTr("Sammlung")
     })
 
     SilicaListView {
@@ -36,8 +36,8 @@ Page {
             width: parent.width
 
             PageHeader {
-                title: app.artistName || "Alben"
-                description: app.artistAlbums.length > 0 ? app.artistAlbums.length + " Veröffentlichungen" : ""
+                title: app.artistName || qsTr("Alben")
+                description: app.artistAlbums.length > 0 ? qsTr("%1 Veröffentlichungen").arg(app.artistAlbums.length) : ""
             }
 
             Label {
@@ -47,10 +47,9 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryHighlightColor
-                text: (Backend.busy ? "Es wird gerade geladen. " : "")
-                      + "Antippen stellt ein Album in die Warteschlange, "
-                      + "es wird danach vollständig geladen."
-                      + (app.queue.length > 0 ? " Wartend: " + app.queue.length + "." : "")
+                text: (Backend.busy ? qsTr("Es wird gerade geladen. ") : "")
+                      + qsTr("Antippen stellt ein Album in die Warteschlange, es wird danach vollständig geladen.")
+                      + (app.queue.length > 0 ? " " + qsTr("Wartend: %1.").arg(app.queue.length) : "")
             }
 
             Item { width: 1; height: Theme.paddingMedium; visible: page.queueing }
@@ -71,9 +70,9 @@ Page {
                     app.dequeue(modelData.url)
                 } else if (page.queueing) {
                     app.enqueue(modelData.url, modelData.name,
-                                (page.typeNames[modelData.type] || modelData.type || "Album")
+                                (page.typeNames[modelData.type] || modelData.type || qsTr("Album"))
                                 + " · " + app.artistName
-                                + (modelData.tracks > 0 ? " · " + modelData.tracks + " Titel" : ""),
+                                + (modelData.tracks > 0 ? " · " + qsTr("%1 Titel").arg(modelData.tracks) : ""),
                                 modelData.cover)
                 } else {
                     page.mainPage.loadLink(modelData.url)
@@ -113,11 +112,11 @@ Page {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: item.running ? "wird geladen"
-                        : item.queued ? "in der Warteschlange (" + (app.queueIndex(modelData.url) + 1) + ")"
+                    text: item.running ? qsTr("wird geladen")
+                        : item.queued ? qsTr("in der Warteschlange (%1)").arg(app.queueIndex(modelData.url) + 1)
                         : (modelData.year > 0 ? modelData.year + " · " : "")
                           + (page.typeNames[modelData.type] || modelData.type)
-                          + " · " + modelData.tracks + " Titel"
+                          + " · " + qsTr("%1 Titel").arg(modelData.tracks)
                 }
             }
         }
@@ -131,8 +130,8 @@ Page {
 
         ViewPlaceholder {
             enabled: app.artistAlbums.length === 0 && !Backend.albumsBusy
-            text: app.albumsError ? "Die Alben konnten nicht gelesen werden" : "Keine Alben gefunden"
-            hintText: app.albumsError ? "Zum erneuten Versuch zurück und wieder herwischen." : ""
+            text: app.albumsError ? qsTr("Die Alben konnten nicht gelesen werden") : qsTr("Keine Alben gefunden")
+            hintText: app.albumsError ? qsTr("Zum erneuten Versuch zurück und wieder herwischen.") : ""
         }
 
         VerticalScrollDecorator { }

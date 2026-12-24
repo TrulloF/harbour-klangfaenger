@@ -12,7 +12,7 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: "Über Klangfänger"
+                text: qsTr("Über Klangfänger")
                 onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml"))
             }
         }
@@ -22,12 +22,12 @@ Page {
             width: parent.width
             spacing: Theme.paddingMedium
 
-            PageHeader { title: "Einstellungen" }
+            PageHeader { title: qsTr("Einstellungen") }
 
-            SectionHeader { text: "Speichern" }
+            SectionHeader { text: qsTr("Speichern") }
 
             ValueButton {
-                label: "Ordner"
+                label: qsTr("Ordner")
                 value: app.musicDir()
                 onClicked: pageStack.push(folderPicker)
             }
@@ -36,18 +36,18 @@ Page {
                 id: folderPicker
                 FolderPickerDialog {
                     path: app.musicDir()
-                    title: "Ordner für die Musik"
+                    title: qsTr("Ordner für die Musik")
                     onAccepted: settings.musicDir = selectedPath
                 }
             }
 
             ComboBox {
-                label: "Ordner und Dateinamen"
+                label: qsTr("Ordner und Dateinamen")
                 currentIndex: settings.layout
                 menu: ContextMenu {
-                    MenuItem { text: "Album / 01 - Titel" }
-                    MenuItem { text: "Interpret / Album / 01 - Titel" }
-                    MenuItem { text: "Interpret - Titel" }
+                    MenuItem { text: qsTr("Album / 01 - Titel") }
+                    MenuItem { text: qsTr("Interpret / Album / 01 - Titel") }
+                    MenuItem { text: qsTr("Interpret - Titel") }
                 }
                 onCurrentIndexChanged: settings.layout = currentIndex
             }
@@ -55,16 +55,16 @@ Page {
             ComboBox {
                 id: formatBox
                 readonly property var formats: ["opus", "m4a", "mp3"]
-                label: "Format"
+                label: qsTr("Format")
                 description: [
-                    "Opus: so, wie YouTube Music den Ton liefert, ohne Umwandlung. Beste Qualität.",
-                    "M4A (AAC): läuft auch auf älteren Geräten; wird umgewandelt.",
-                    "MP3: läuft überall, auch auf alten Autoradios und MP3-Spielern; wird umgewandelt."
+                    qsTr("Opus: so, wie YouTube Music den Ton liefert, ohne Umwandlung. Beste Qualität."),
+                    qsTr("M4A (AAC): läuft auch auf älteren Geräten; wird umgewandelt."),
+                    qsTr("MP3: läuft überall, auch auf alten Autoradios und MP3-Spielern; wird umgewandelt.")
                 ][currentIndex]
                 currentIndex: Math.max(0, formats.indexOf(settings.format))
                 menu: ContextMenu {
-                    MenuItem { text: "Opus" }
-                    MenuItem { text: "M4A (AAC)" }
+                    MenuItem { text: qsTr("Opus") }
+                    MenuItem { text: qsTr("M4A (AAC)") }
                     MenuItem { text: "MP3" }
                 }
                 onCurrentIndexChanged: settings.format = formats[currentIndex]
@@ -78,11 +78,10 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 color: Backend.mp3Ffmpeg ? Theme.highlightColor : Theme.secondaryHighlightColor
                 text: Backend.mp3Ffmpeg
-                      ? "MP3-Unterstützung ist geladen."
+                      ? qsTr("MP3-Unterstützung ist geladen.")
                       : Backend.mp3Downloading
-                        ? "MP3-Unterstützung wird geladen… " + Math.round(100 * Backend.mp3Progress) + " %"
-                        : "Für MP3 braucht Klangfänger eine Zusatzkomponente (ffmpeg mit MP3-Encoder). "
-                          + "Einmaliger Download von etwa 48 MB."
+                        ? qsTr("MP3-Unterstützung wird geladen… %1 %").arg(Math.round(100 * Backend.mp3Progress))
+                        : qsTr("Für MP3 braucht Klangfänger eine Zusatzkomponente (ffmpeg mit MP3-Encoder). Einmaliger Download von etwa 48 MB.")
             }
 
             Label {
@@ -92,7 +91,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.errorColor
-                text: "Etwas ist schiefgegangen: " + Backend.mp3Error
+                text: qsTr("Etwas ist schiefgegangen: %1").arg(Backend.mp3Error)
             }
 
             ProgressBar {
@@ -106,14 +105,14 @@ Page {
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: settings.format === "mp3" && !Backend.mp3Ffmpeg
-                text: Backend.mp3Downloading ? "Anhalten" : "MP3-Unterstützung laden"
+                text: Backend.mp3Downloading ? qsTr("Anhalten") : qsTr("MP3-Unterstützung laden")
                 onClicked: Backend.mp3Downloading ? Backend.cancelMp3() : Backend.installMp3()
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !!Backend.mp3Ffmpeg && settings.format !== "mp3"
-                text: "MP3-Unterstützung entfernen"
+                text: qsTr("MP3-Unterstützung entfernen")
                 onClicked: Backend.removeMp3()
             }
 
@@ -125,9 +124,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryHighlightColor
-                text: "Die Musik kommt von YouTube Music. Dafür braucht es eine Zusatzkomponente (Deno), "
-                      + "sonst schlagen Downloads öfter fehl. Ist Filmfänger installiert und hat sie schon "
-                      + "geladen, wird dessen Kopie mitbenutzt."
+                text: qsTr("Die Musik kommt von YouTube Music. Dafür braucht es eine Zusatzkomponente (Deno), sonst schlagen Downloads öfter fehl. Ist Filmfänger installiert und hat sie schon geladen, wird dessen Kopie mitbenutzt.")
             }
 
             Label {
@@ -139,16 +136,16 @@ Page {
                     switch (Deno.status) {
                     case Deno.StatusReady:
                         return Deno.updateAvailable
-                                ? "Zusatzkomponente installiert (Version " + Deno.version + "). Eine neuere Version ist verfügbar."
-                                : "Zusatzkomponente installiert (Version " + Deno.version + ")."
+                                ? qsTr("Zusatzkomponente installiert (Version %1). Eine neuere Version ist verfügbar.").arg(Deno.version)
+                                : qsTr("Zusatzkomponente installiert (Version %1).").arg(Deno.version)
                     case Deno.StatusDownloading:
-                        return "Zusatzkomponente wird heruntergeladen… " + Math.round(100 * Deno.progress) + " %"
+                        return qsTr("Zusatzkomponente wird heruntergeladen… %1 %").arg(Math.round(100 * Deno.progress))
                     case Deno.StatusInstalling:
-                        return "Zusatzkomponente wird installiert…"
+                        return qsTr("Zusatzkomponente wird installiert…")
                     default:
                         return Deno.sharedPath
-                                ? "Die Zusatzkomponente von Filmfänger wird mitbenutzt."
-                                : "Zusatzkomponente nicht installiert (Download etwa 41 MB, belegt etwa 90 MB)."
+                                ? qsTr("Die Zusatzkomponente von Filmfänger wird mitbenutzt.")
+                                : qsTr("Zusatzkomponente nicht installiert (Download etwa 41 MB, belegt etwa 90 MB).")
                     }
                 }
             }
@@ -160,7 +157,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.errorColor
-                text: "Etwas ist schiefgegangen: " + Deno.error
+                text: qsTr("Etwas ist schiefgegangen: %1").arg(Deno.error)
             }
 
             ProgressBar {
@@ -176,20 +173,20 @@ Page {
                 visible: Deno.supported && Deno.status !== Deno.StatusInstalling
                          && !(Deno.status === Deno.StatusReady && !Deno.updateAvailable)
                          && !(Deno.status === Deno.StatusUnavailable && Deno.sharedPath)
-                text: Deno.status === Deno.StatusDownloading ? "Anhalten"
-                    : Deno.status === Deno.StatusReady ? "Zusatzkomponente aktualisieren"
-                    : "Zusatzkomponente installieren"
+                text: Deno.status === Deno.StatusDownloading ? qsTr("Anhalten")
+                    : Deno.status === Deno.StatusReady ? qsTr("Zusatzkomponente aktualisieren")
+                    : qsTr("Zusatzkomponente installieren")
                 onClicked: Deno.status === Deno.StatusDownloading ? Deno.cancel() : Deno.download()
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: Deno.status === Deno.StatusReady
-                text: "Zusatzkomponente entfernen"
+                text: qsTr("Zusatzkomponente entfernen")
                 onClicked: Deno.remove()
             }
 
-            SectionHeader { text: "spotDL und yt-dlp" }
+            SectionHeader { text: qsTr("spotDL und yt-dlp") }
 
             Label {
                 x: Theme.horizontalPageMargin
@@ -197,8 +194,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryHighlightColor
-                text: "spotDL sucht die Titel, yt-dlp lädt sie von YouTube Music. Wenn YouTube etwas ändert, "
-                      + "hilft meist ein Update. yt-dlp kommt aus den täglichen Builds, dort sind Korrekturen zuerst."
+                text: qsTr("spotDL sucht die Titel, yt-dlp lädt sie von YouTube Music. Wenn YouTube etwas ändert, hilft meist ein Update. yt-dlp kommt aus den täglichen Builds, dort sind Korrekturen zuerst.")
             }
 
             Label {
@@ -207,11 +203,10 @@ Page {
                 wrapMode: Text.WordWrap
                 color: Theme.highlightColor
                 text: Backend.setupStatus === Backend.Installing
-                      ? (Backend.setupLine || "spotDL und yt-dlp werden aktualisiert…")
-                      : Backend.spotdlVersion ? "spotDL " + Backend.spotdlVersion
-                                                + (Backend.ytdlpVersion ? " und yt-dlp " + Backend.ytdlpVersion : "")
-                                                + " sind eingerichtet."
-                      : "spotDL ist nicht eingerichtet."
+                      ? (Backend.setupLine || qsTr("spotDL und yt-dlp werden aktualisiert…"))
+                      : Backend.spotdlVersion ? (Backend.ytdlpVersion ? qsTr("spotDL %1 und yt-dlp %2 sind eingerichtet.").arg(Backend.spotdlVersion).arg(Backend.ytdlpVersion)
+                                                                    : qsTr("spotDL %1 ist eingerichtet.").arg(Backend.spotdlVersion))
+                      : qsTr("spotDL ist nicht eingerichtet.")
             }
 
             Label {
@@ -228,7 +223,7 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: Backend.setupStatus === Backend.Ready
                 enabled: !Backend.busy
-                text: "Beide aktualisieren"
+                text: qsTr("Beide aktualisieren")
                 onClicked: Backend.setup()
             }
         }

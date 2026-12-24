@@ -1,4 +1,5 @@
 #include "denoinstaller.h"
+#include <QCoreApplication>
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -216,7 +217,7 @@ void DenoInstaller::onReleaseFinished()
         }
     }
     if (m_sha256.size() != 64) {
-        fail(QStringLiteral("GitHub nennt keine Prüfsumme für Deno"));
+        fail(QCoreApplication::translate("DenoInstaller", "GitHub nennt keine Prüfsumme für Deno"));
         return;
     }
 
@@ -272,7 +273,7 @@ void DenoInstaller::onZipFinished()
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     if (!m_zip.open(QIODevice::ReadOnly) || !hash.addData(&m_zip) || hash.result().toHex() != m_sha256) {
-        fail(QStringLiteral("Die Prüfsumme der geladenen Datei stimmt nicht"));
+        fail(QCoreApplication::translate("DenoInstaller", "Die Prüfsumme der geladenen Datei stimmt nicht"));
         return;
     }
     m_zip.close();
@@ -291,7 +292,7 @@ void DenoInstaller::onZipFinished()
         }
         m_extract->deleteLater();
         m_extract.clear();
-        fail(QStringLiteral("python3 lässt sich nicht starten"));
+        fail(QCoreApplication::translate("DenoInstaller", "python3 lässt sich nicht starten"));
     });
     m_extract->start(QStringLiteral("/usr/bin/python3"),
                      QStringList() << QStringLiteral("-m") << QStringLiteral("zipfile")

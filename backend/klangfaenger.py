@@ -39,6 +39,15 @@ SEARCH_TIMEOUT = 90    # one YouTube search of the fallback
 BIN = Path(sys.executable).parent
 SPOTDL = BIN / "spotdl"
 
+# The messages are German; every other app language gets English, as in the
+# app's translations (the app passes its language in KLANGFAENGER_LANG).
+GERMAN = os.environ.get("KLANGFAENGER_LANG", "de").startswith("de")
+
+
+def tr(de, en):
+    return de if GERMAN else en
+
+
 ENV = dict(os.environ)
 ENV["COLUMNS"] = "1000"          # keep spotDL's lines from wrapping
 ENV["PYTHONIOENCODING"] = "utf-8"
@@ -158,7 +167,8 @@ def run_logged(cmd, cwd=None, on_line=None):
             kill_group(proc)
     code = proc.wait()
     if hung.is_set():
-        emit("log", line="spotDL antwortet nicht mehr und wurde beendet")
+        emit("log", line=tr("spotDL antwortet nicht mehr und wurde beendet",
+                             "spotDL stopped responding and was ended"))
         return None
     return code
 
@@ -178,13 +188,15 @@ def cmd_list(args):
             if line.strip():
                 emit("log", line=line.strip())
     except subprocess.TimeoutExpired:
-        emit("error", message="Spotify antwortet nicht. Redaktionelle Spotify-Playlists "
-                              "(z. B. „Today's Top Hits“) gibt Spotify nicht heraus; "
-                              "eigene Playlists und Alben gehen.")
+        emit("error", message=tr("Spotify antwortet nicht. Redaktionelle Spotify-Playlists "
+                                 "(z. B. „Today's Top Hits“) gibt Spotify nicht heraus; "
+                                 "eigene Playlists und Alben gehen.",
+                                 "Spotify does not respond. Spotify does not hand out its editorial "
+                                 "playlists (e.g. “Today's Top Hits”); your own playlists and albums work."))
         return 1
     if not save_file.exists():
-        emit("error", message="Die Titelliste konnte nicht gelesen werden. "
-                              "Bitte den Link prüfen.")
+        emit("error", message=tr("Die Titelliste konnte nicht gelesen werden. Bitte den Link prüfen.",
+                                 "The track list could not be read. Please check the link."))
         return 1
     songs = json.loads(save_file.read_text(encoding="utf-8"))
     emit_tracks(songs, save_file)
@@ -243,7 +255,8 @@ def discography(artist_id):
 
 def cmd_artist(args):
     def give_up():
-        emit("error", message="Spotify antwortet nicht. Bitte später noch einmal versuchen.")
+        emit("error", message=tr("Spotify antwortet nicht. Bitte später noch einmal versuchen.",
+                                 "Spotify does not respond. Please try again later."))
         os._exit(1)
 
     timer = threading.Timer(ARTIST_TIMEOUT, give_up)
@@ -257,8 +270,8 @@ def cmd_artist(args):
     except Exception as e:
         timer.cancel()
         emit("log", line=f"{type(e).__name__}: {e}")
-        emit("error", message="Die Alben konnten nicht gelesen werden. "
-                              "Album-Links gehen weiterhin.")
+        emit("error", message=tr("Die Alben konnten nicht gelesen werden. Album-Links gehen weiterhin.",
+                                 "The albums could not be read. Album links still work."))
         return 1
     timer.cancel()
     emit("albums", artist=name, albums=albums)
@@ -345,7 +358,7 @@ def youtube_candidates(song, deno):
             out = subprocess.run(cmd, env=ENV, capture_output=True, encoding="utf-8",
                                  errors="replace", timeout=SEARCH_TIMEOUT).stdout
         except subprocess.TimeoutExpired:
-            emit("log", line=f"YouTube-Suche antwortet nicht: {q}")
+            emit("log", line=tr("YouTube-Suche antwortet nicht: ", "YouTube search does not respond: ") + q)
             continue
         for line in out.splitlines():
             parts = line.split("\t")
@@ -389,10 +402,11 @@ def fallback(song, args):
     good = sorted(((score(song, c), c) for c in cands if score(song, c) is not None),
                   key=lambda x: x[0], reverse=True)
     if not good:
-        emit("log", line=f"Kein passendes YouTube-Ergebnis für {display_name(song)}")
+        emit("log", line=tr("Kein passendes YouTube-Ergebnis für ", "No matching YouTube result for ")
+             + display_name(song))
         return
     best = good[0][1]
-    emit("log", line=f"Ersatz: {best['title']} | {best['channel']} | {best['duration']:.0f} s")
+    emit("log", line=tr("Ersatz", "Replacement") + f": {best['title']} | {best['channel']} | {best['duration']:.0f} s")
     download_pair(best["id"], song, args)
 
 
@@ -417,11 +431,11 @@ def cmd_download(args):
             emit("state", url=s["url"], state="busy", file="")
 
         stages = {
-            "Searching for song": "Suche",
-            "Getting audio meta": "Suche",
-            "Downloading": "Lädt",
-            "Converting": "Wandelt um",
-            "Embedding metadata": "Schreibt Tags",
+            "Searching for song": tr("Suche", "Searching"),
+            "Getting audio meta": tr("Suche", "Searching"),
+            "Downloading": tr("Lädt", "Downloading"),
+            "Converting": tr("Wandelt um", "Converting"),
+            "Embedding metadata": tr("Schreibt Tags", "Writing tags"),
         }
 
         def on_line(line):

@@ -8,7 +8,7 @@ Downloads the tracks of Spotify links (tracks, albums, playlists, artists) on Sa
 - Share target: share a Spotify link from the browser to the app.
 - Copy, move and delete downloaded tracks.
 
-On first start the app sets up spotDL and [yt-dlp](https://github.com/yt-dlp/yt-dlp) with pip in a Python venv in `~/.local/share/io.github.trullof/harbour-klangfaenger/` (about 220 MB). YouTube downloads work best with [Deno](https://deno.com), which the app can download, or take from Filmfänger. No Spotify account is needed. The user interface is German only.
+On first start the app sets up spotDL and [yt-dlp](https://github.com/yt-dlp/yt-dlp) with pip in a Python venv in `~/.local/share/io.github.trullof/harbour-klangfaenger/` (about 220 MB). YouTube downloads work best with [Deno](https://deno.com), which the app can download, or take from Filmfänger. No Spotify account is needed. The user interface is in German and English (English for every system language other than German).
 
 Please respect copyright and the terms of the services; use the app only for music you are allowed to download.
 

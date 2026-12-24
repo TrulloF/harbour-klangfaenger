@@ -99,9 +99,9 @@ ApplicationWindow {
 
     // what a pasted or shared link is, for the queue
     function linkKind(url) {
-        if (/\/playlist\//.test(url)) return "Playlist (Link)"
-        if (/\/track\//.test(url)) return "Einzelner Titel (Link)"
-        return "Album (Link)"
+        if (/\/playlist\//.test(url)) return qsTr("Playlist (Link)")
+        if (/\/track\//.test(url)) return qsTr("Einzelner Titel (Link)")
+        return qsTr("Album (Link)")
     }
 
     function dequeue(url) {

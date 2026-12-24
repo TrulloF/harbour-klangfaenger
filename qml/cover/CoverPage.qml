@@ -31,7 +31,7 @@ CoverBackground {
             visible: Backend.busy
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryColor
-            text: Backend.command === "list" || Backend.command === "artist" ? "Liste wird geladen…" : "Lädt…"
+            text: Backend.command === "list" || Backend.command === "artist" ? qsTr("Liste wird geladen…") : qsTr("Lädt…")
         }
 
         Label {
@@ -40,7 +40,7 @@ CoverBackground {
             visible: app.queue.length > 0
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryColor
-            text: app.queue.length === 1 ? "1 wartet" : app.queue.length + " warten"
+            text: app.queue.length === 1 ? qsTr("1 wartet") : qsTr("%1 warten").arg(app.queue.length)
         }
     }
 }

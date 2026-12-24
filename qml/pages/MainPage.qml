@@ -61,7 +61,7 @@ Page {
         }
         var url = spotifyLink(text)
         if (!url) {
-            errorText = "Das ist kein Spotify-Link."
+            errorText = qsTr("Das ist kein Spotify-Link.")
             return
         }
         errorText = ""
@@ -175,7 +175,7 @@ Page {
                     return
                 }
                 if (Backend.busy) {
-                    page.errorText = "Der geteilte Link wird geladen, sobald der laufende Vorgang fertig ist."
+                    page.errorText = qsTr("Der geteilte Link wird geladen, sobald der laufende Vorgang fertig ist.")
                 }
             }
             page.loadSharedLink()
@@ -208,7 +208,7 @@ Page {
 
     function checkFormat() {
         if (!app.formatReady) {
-            errorText = "Für MP3 muss erst die MP3-Unterstützung in den Einstellungen geladen werden."
+            errorText = qsTr("Für MP3 muss erst die MP3-Unterstützung in den Einstellungen geladen werden.")
             return false
         }
         return true
@@ -298,7 +298,7 @@ Page {
                 }
                 var names = Object.keys(albums)
                 app.albumTitle = names.length === 1 ? names[0]
-                               : event.tracks.length + " Titel aus " + names.length + " Alben"
+                               : qsTr("%1 Titel aus %2 Alben").arg(event.tracks.length).arg(names.length)
                 updateCounts()
                 break
             case "albums":
@@ -313,7 +313,7 @@ Page {
                 break
             case "albumsFailed":
                 if (!app.albumsError) {
-                    app.albumsError = "Die Alben konnten nicht gelesen werden."
+                    app.albumsError = qsTr("Die Alben konnten nicht gelesen werden.")
                 }
                 albumsPending = false
                 break
@@ -324,7 +324,7 @@ Page {
                     // for those nobody has asked for yet
                     tracks.setProperty(index, "state",
                                        event.state === "missing" && Backend.command === "status" ? "" : event.state)
-                    tracks.setProperty(index, "stage", event.state === "busy" ? "Wartet" : "")
+                    tracks.setProperty(index, "stage", event.state === "busy" ? qsTr("Wartet") : "")
                     if (event.file) {
                         tracks.setProperty(index, "file", event.file)
                     }
@@ -348,7 +348,7 @@ Page {
         onJobFinished: {
             logLine = ""
             if (!ok && command !== "status" && !errorText) {
-                errorText = "Abgebrochen oder fehlgeschlagen."
+                errorText = qsTr("Abgebrochen oder fehlgeschlagen.")
             }
             if (ok && command === "list") {
                 // which of the tracks are already there
@@ -411,21 +411,21 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: "Einstellungen"
+                text: qsTr("Einstellungen")
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
                 visible: page.ready && app.trackCount > 0
                 enabled: !Backend.busy
-                text: "Liste leeren"
-                onClicked: Remorse.popupAction(page, "Liste wird geleert", function() {
+                text: qsTr("Liste leeren")
+                onClicked: Remorse.popupAction(page, qsTr("Liste wird geleert"), function() {
                     page.clearList()
                 })
             }
             MenuItem {
                 visible: page.ready && app.okCount < app.trackCount
                 enabled: !Backend.busy
-                text: page.selectedCount > 0 ? "Auswahl aufheben" : "Alle auswählen"
+                text: page.selectedCount > 0 ? qsTr("Auswahl aufheben") : qsTr("Alle auswählen")
                 onClicked: page.selectAll(page.selectedCount === 0)
             }
             MenuItem {
@@ -435,7 +435,7 @@ Page {
                                            && (page.isArtistLink(page.spotifyLink(Clipboard.text))
                                                || !!page.queueableLink(Clipboard.text)))
                 text: Backend.busy && !page.isArtistLink(page.spotifyLink(Clipboard.text))
-                      ? "Link aus der Zwischenablage später laden" : "Link aus der Zwischenablage laden"
+                      ? qsTr("Link aus der Zwischenablage später laden") : qsTr("Link aus der Zwischenablage laden")
                 onClicked: page.loadLink(Clipboard.text)
             }
         }
@@ -460,16 +460,14 @@ Page {
                     width: parent.width - 2*x
                     wrapMode: Text.WordWrap
                     color: Theme.highlightColor
-                    text: "Klangfänger lädt die Titel von Spotify-Links herunter. Spotify liefert nur die Angaben "
-                          + "zu den Titeln, die Musik selbst kommt von YouTube Music.\n\n"
-                          + "Dafür wird einmalig das Programm spotDL eingerichtet. Das lädt etwa 60 MB herunter, "
-                          + "belegt etwa 220 MB und dauert einige Minuten."
+                    text: qsTr("Klangfänger lädt die Titel von Spotify-Links herunter. Spotify liefert nur die Angaben zu den Titeln, die Musik selbst kommt von YouTube Music.")
+                          + "\n\n" + qsTr("Dafür wird einmalig das Programm spotDL eingerichtet. Das lädt etwa 60 MB herunter, belegt etwa 220 MB und dauert einige Minuten.")
                 }
 
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: Backend.setupStatus === Backend.NotInstalled
-                    text: "Einrichten"
+                    text: qsTr("Einrichten")
                     onClicked: Backend.setup()
                 }
 
@@ -506,8 +504,8 @@ Page {
                 id: urlField
                 width: parent.width
                 visible: page.ready
-                label: "Spotify-Link (Titel, Album, Playlist oder Künstler)"
-                placeholderText: "Spotify-Link einfügen"
+                label: qsTr("Spotify-Link (Titel, Album, Playlist oder Künstler)")
+                placeholderText: qsTr("Spotify-Link einfügen")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 text: settings.lastUrl
                 Connections {
@@ -529,7 +527,7 @@ Page {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryHighlightColor
-                text: "Tipp: Mit der YouTube-Zusatzkomponente aus den Einstellungen klappen die Downloads zuverlässiger."
+                text: qsTr("Tipp: Mit der YouTube-Zusatzkomponente aus den Einstellungen klappen die Downloads zuverlässiger.")
             }
 
             Row {
@@ -540,22 +538,22 @@ Page {
                 Button {
                     visible: !Backend.busy
                     enabled: urlField.text.trim().length > 0
-                    text: "Titel laden"
+                    text: qsTr("Titel laden")
                     onClicked: page.loadLink(urlField.text)
                 }
                 Button {
                     visible: !Backend.busy && app.trackCount > 0 && app.okCount < app.trackCount
-                    text: page.selectedCount > 0 ? "Laden (" + page.selectedCount + ")" : "Alle laden"
+                    text: page.selectedCount > 0 ? qsTr("Laden (%1)").arg(page.selectedCount) : qsTr("Alle laden")
                     onClicked: page.selectedCount > 0 ? page.downloadSelected() : page.downloadAll()
                 }
                 Button {
                     visible: Backend.busy && Backend.command !== "status"
-                    text: "Abbrechen"
+                    text: qsTr("Abbrechen")
                     onClicked: Backend.cancel()
                 }
                 Button {
                     visible: Backend.busy && Backend.command !== "status" && !!page.queueableLink(urlField.text)
-                    text: "Später laden"
+                    text: qsTr("Später laden")
                     onClicked: {
                         app.enqueue(page.queueableLink(urlField.text), "", "")
                         urlField.text = settings.lastUrl
@@ -579,15 +577,15 @@ Page {
                 color: Theme.secondaryHighlightColor
                 text: {
                     if (Backend.busy && Backend.command === "list")
-                        return "Titelliste wird von Spotify geholt… das kann ein, zwei Minuten dauern."
+                        return qsTr("Titelliste wird von Spotify geholt… das kann ein, zwei Minuten dauern.")
                     if (Backend.albumsBusy && page.albumsPending)
-                        return "Alben werden von Spotify geholt…"
+                        return qsTr("Alben werden von Spotify geholt…")
                     if (app.trackCount === 0)
                         return ""
-                    return app.okCount + " von " + app.trackCount + " Titeln vorhanden"
+                    return qsTr("%1 von %2 Titeln vorhanden").arg(app.okCount).arg(app.trackCount)
                             + (Backend.busy && page.logLine ? "\n" + page.logLine : "")
                             + (!Backend.busy && page.selectedCount === 0 && app.okCount < app.trackCount
-                               ? "\nZum Auswählen einzelne Titel antippen." : "")
+                               ? qsTr("\nZum Auswählen einzelne Titel antippen.") : "")
                 }
             }
 
@@ -607,7 +605,7 @@ Page {
 
                 SectionHeader {
                     readonly property int count: app.queue.length + (app.currentQueued ? 1 : 0)
-                    text: "Warteschlange: " + (count === 1 ? "1 Album" : count + " Alben")
+                    text: count === 1 ? qsTr("Warteschlange: 1 Album") : qsTr("Warteschlange: %1 Alben").arg(count)
                 }
 
                 Label {
@@ -618,8 +616,8 @@ Page {
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryHighlightColor
                     text: Backend.busy
-                          ? "Die Alben werden nacheinander vollständig geladen."
-                          : "Die Alben warten. Mit „Starten“ geht es los."
+                          ? qsTr("Die Alben werden nacheinander vollständig geladen.")
+                          : qsTr("Die Alben warten. Mit „Starten“ geht es los.")
                 }
 
                 // the queued entry in progress: it stays here until it is done
@@ -628,13 +626,13 @@ Page {
                     entry: app.currentQueued
                     running: true
                     fallbackName: app.albumTitle
-                    statusText: Backend.busy && Backend.command === "list" ? "Titelliste wird geholt"
+                    statusText: Backend.busy && Backend.command === "list" ? qsTr("Titelliste wird geholt")
                               : Backend.busy && Backend.command === "download"
-                                ? "Lädt, " + app.okCount + " von " + app.trackCount + " Titeln vorhanden"
-                              : "Läuft"
+                                ? qsTr("Lädt, %1 von %2 Titeln vorhanden").arg(app.okCount).arg(app.trackCount)
+                              : qsTr("Läuft")
                     menu: ContextMenu {
                         MenuItem {
-                            text: "Abbrechen"
+                            text: qsTr("Abbrechen")
                             onClicked: Backend.cancel()
                         }
                     }
@@ -645,10 +643,10 @@ Page {
 
                     QueueEntry {
                         entry: modelData
-                        statusText: "Wartet"
+                        statusText: qsTr("Wartet")
                         menu: ContextMenu {
                             MenuItem {
-                                text: "Entfernen"
+                                text: qsTr("Entfernen")
                                 onClicked: app.dequeue(modelData.url)
                             }
                         }
@@ -658,7 +656,7 @@ Page {
                 ButtonLayout {
                     Button {
                         visible: !Backend.busy
-                        text: "Starten"
+                        text: qsTr("Starten")
                         onClicked: {
                             page.errorText = ""
                             if (page.checkFormat()) page.startNextQueued()
@@ -666,8 +664,8 @@ Page {
                     }
                     Button {
                         visible: app.queue.length > 0
-                        text: "Warteschlange leeren"
-                        onClicked: Remorse.popupAction(page, "Warteschlange wird geleert", function() {
+                        text: qsTr("Warteschlange leeren")
+                        onClicked: Remorse.popupAction(page, qsTr("Warteschlange wird geleert"), function() {
                             app.queue = []
                         })
                     }
@@ -675,7 +673,7 @@ Page {
 
                 SectionHeader {
                     visible: tracks.count > 0
-                    text: "Titel" + (app.albumTitle ? " von „" + app.albumTitle + "“" : "")
+                    text: app.albumTitle ? qsTr("Titel von „%1“").arg(app.albumTitle) : qsTr("Titel")
                 }
             }
 
@@ -692,32 +690,32 @@ Page {
             menu: ContextMenu {
                 MenuItem {
                     visible: model.state === "ok" && !!model.file
-                    text: "Abspielen"
+                    text: qsTr("Abspielen")
                     onClicked: Qt.openUrlExternally("file://" + model.file)
                 }
                 MenuItem {
                     visible: model.state === "ok" && !!model.file
-                    text: "Kopieren"
+                    text: qsTr("Kopieren")
                     onClicked: fileActions.transfer(model.file, false)
                 }
                 MenuItem {
                     visible: model.state === "ok" && !!model.file
-                    text: "Verschieben"
+                    text: qsTr("Verschieben")
                     onClicked: fileActions.transfer(model.file, true)
                 }
                 MenuItem {
                     visible: model.state === "ok" && !!model.file
-                    text: "Löschen"
+                    text: qsTr("Löschen")
                     onClicked: fileActions.remove(page, model.file)
                 }
                 MenuItem {
                     visible: model.state !== "ok" && !Backend.busy
-                    text: "Herunterladen"
+                    text: qsTr("Herunterladen")
                     onClicked: page.retry(model.url)
                 }
                 MenuItem {
                     visible: model.state !== "ok" && !Backend.busy
-                    text: "Selbst auf YouTube aussuchen"
+                    text: qsTr("Selbst auf YouTube aussuchen")
                     onClicked: pageStack.push(Qt.resolvedUrl("CandidatesPage.qml"), {
                         "trackUrl": model.url, "trackName": model.name,
                         "trackArtists": model.artists, "trackDuration": model.duration
@@ -767,7 +765,7 @@ Page {
                      : model.state === "ok" ? Theme.highlightColor : Theme.secondaryHighlightColor
                 text: model.state === "ok" ? "✓"
                     : model.state === "busy" && Backend.busy ? model.stage
-                    : item.marked ? "ausgewählt"
+                    : item.marked ? qsTr("ausgewählt")
                     : model.state === "missing" ? "fehlt" : ""
             }
         }

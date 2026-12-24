@@ -16,7 +16,7 @@ Page {
             width: parent.width
             spacing: Theme.paddingLarge
 
-            PageHeader { title: "Über Klangfänger" }
+            PageHeader { title: qsTr("Über Klangfänger") }
 
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -37,7 +37,7 @@ Page {
                 width: parent.width - 2 * x
                 wrapMode: Text.Wrap
                 color: Theme.highlightColor
-                text: "Klangfänger lädt die Titel von Spotify-Links (Titel, Alben, Playlists, Künstler) herunter. Spotify liefert nur die Angaben zu den Titeln, die Musik kommt von YouTube Music. Titel, die spotDL nicht findet, sucht Klangfänger auf YouTube und nimmt nur Ergebnisse mit passender Länge."
+                text: qsTr("Klangfänger lädt die Titel von Spotify-Links (Titel, Alben, Playlists, Künstler) herunter. Spotify liefert nur die Angaben zu den Titeln, die Musik kommt von YouTube Music. Titel, die spotDL nicht findet, sucht Klangfänger auf YouTube und nimmt nur Ergebnisse mit passender Länge.")
             }
 
             Label {
@@ -46,7 +46,10 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "Lizenz: MIT\nBenutzt spotDL" + (Backend.spotdlVersion ? " " + Backend.spotdlVersion : "") + " (MIT), yt-dlp" + (Backend.ytdlpVersion ? " " + Backend.ytdlpVersion : "") + " (Unlicense), Deno" + (Deno.version ? " " + Deno.version : "") + " (MIT) und FFmpeg (LGPL/GPL)."
+                text: qsTr("Lizenz: MIT\nBenutzt %1 (MIT), %2 (Unlicense), %3 (MIT) und FFmpeg (LGPL/GPL).")
+                      .arg("spotDL" + (Backend.spotdlVersion ? " " + Backend.spotdlVersion : ""))
+                      .arg("yt-dlp" + (Backend.ytdlpVersion ? " " + Backend.ytdlpVersion : ""))
+                      .arg("Deno" + (Deno.version ? " " + Deno.version : ""))
             }
         }
 

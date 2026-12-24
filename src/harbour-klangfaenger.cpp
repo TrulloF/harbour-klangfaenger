@@ -17,6 +17,7 @@
 #include "denoinstaller.h"
 #include "filejobs.h"
 #include "sharereceiver.h"
+#include "translation.h"
 
 static QObject* backendProvider(QQmlEngine*, QJSEngine*)
 {
@@ -89,6 +90,7 @@ Q_DECL_EXPORT int main(int argc, char* argv[])
     // got no organization of its own before (up to 0.4.7)
     app->setOrganizationName(QStringLiteral("io.github.trullof"));
     app->setApplicationName(QStringLiteral("harbour-klangfaenger"));
+    installTranslation(app.data());
     migrateFolders();
     // settings file of the app, the same type in all of our dconf-free apps
     qmlRegisterType<AppSettings>("io.github.trullof", 1, 0, "AppSettings");
