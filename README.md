@@ -14,7 +14,7 @@ Please respect copyright and the terms of the services; use the app only for mus
 
 ## Build
 
-Sailfish SDK, target `SailfishOS-5.1.0.11-aarch64`:
+Sailfish SDK, target `SailfishOS-5.2.0.23-aarch64`:
 
 ```
 sfdk build
