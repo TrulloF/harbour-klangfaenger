@@ -229,10 +229,40 @@ Page {
         updateCounts()
     }
 
-    function downloadAll() {
+    // the tracks of the running download, empty for all; see stopQueue()
+    property var downloadOnly: []
+
+    function startDownload(urls) {
         errorText = ""
         if (!checkFormat()) return
-        Backend.download(app.downloadOptions(), [])
+        downloadOnly = urls
+        Backend.download(app.downloadOptions(), urls)
+    }
+
+    function downloadAll() {
+        startDownload([])
+    }
+
+    // A queued album: everything that is missing, or what was asked for when
+    // it was started by hand and stopped.
+    function downloadQueued() {
+        var only = app.currentQueued && app.currentQueued.only ? app.currentQueued.only : []
+        if (only.length === 0) {
+            if (app.okCount < app.trackCount) downloadAll()
+            return
+        }
+        for (var i = 0; i < tracks.count; ++i) {
+            if (only.indexOf(tracks.get(i).url) >= 0) tracks.setProperty(i, "selected", true)
+        }
+        updateCounts()
+        downloadSelected()
+    }
+
+    // the download started by hand as a queue entry
+    function manualEntry() {
+        return { "url": settings.lastUrl, "name": app.albumTitle, "cover": "", "only": downloadOnly,
+                 "detail": downloadOnly.length > 0 ? qsTr("%1 ausgewählt").arg(downloadOnly.length)
+                                                   : app.linkKind(settings.lastUrl) }
     }
 
     // tracks that are already there are left out
@@ -256,17 +286,13 @@ Page {
     // a track stays selected until it is there, so a cancelled or failed
     // download can be started again
     function downloadSelected() {
-        errorText = ""
         var urls = selectedUrls()
         // an empty list would mean all tracks
-        if (urls.length === 0 || !checkFormat()) return
-        Backend.download(app.downloadOptions(), urls)
+        if (urls.length > 0) startDownload(urls)
     }
 
     function retry(url) {
-        errorText = ""
-        if (!checkFormat()) return
-        Backend.download(app.downloadOptions(), [url])
+        startDownload([url])
     }
 
     Connections {
@@ -347,6 +373,20 @@ Page {
         }
         onJobFinished: {
             logLine = ""
+            if (app.stopping) {
+                app.stopping = false
+                autoUrl = ""
+                var stopped = app.currentQueued || (command === "download" ? manualEntry() : null)
+                // not when its download was just complete
+                if (stopped && !(ok && command === "download")) {
+                    app.queue = [stopped].concat(app.queue.filter(function(e) { return e.url !== stopped.url }))
+                }
+                app.currentQueued = null
+                if (ok && command === "list") {
+                    Backend.status(app.musicDir(), settings.format)
+                }
+                return
+            }
             if (!ok && command !== "status" && !errorText) {
                 errorText = qsTr("Abgebrochen oder fehlgeschlagen.")
             }
@@ -359,8 +399,8 @@ Page {
             } else if (command === "status" && autoUrl) {
                 // a queued album: load everything that is missing
                 autoUrl = ""
-                if (ok && app.okCount < app.trackCount) {
-                    downloadAll()
+                if (ok) {
+                    downloadQueued()
                 }
                 if (!Backend.busy) {
                     startNextQueued()
@@ -643,7 +683,7 @@ Page {
                               : qsTr("Läuft")
                     menu: ContextMenu {
                         MenuItem {
-                            text: qsTr("Abbrechen")
+                            text: app.queue.length > 0 ? qsTr("Überspringen") : qsTr("Abbrechen")
                             onClicked: Backend.cancel()
                         }
                     }
@@ -672,6 +712,12 @@ Page {
                             page.errorText = ""
                             if (page.checkFormat()) page.startNextQueued()
                         }
+                    }
+                    Button {
+                        visible: Backend.busy
+                        enabled: !app.stopping
+                        text: qsTr("Anhalten")
+                        onClicked: app.stopQueue()
                     }
                     Button {
                         visible: app.queue.length > 0
@@ -853,8 +899,9 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 preferredWidth: Theme.buttonWidthSmall
-                enabled: !page.checking
-                text: page.working ? qsTr("Abbrechen")
+                enabled: !page.checking && !app.stopping
+                // with albums waiting, the next one starts after a cancelled one
+                text: page.working ? (app.queue.length > 0 ? qsTr("Überspringen") : qsTr("Abbrechen"))
                     : page.selectedCount > 0 ? qsTr("Laden (%1)").arg(page.selectedCount) : qsTr("Alle laden")
                 onClicked: {
                     if (page.working) {

@@ -524,6 +524,14 @@ Benutzt %1 (MIT), %2 (Unlicense), %3 (MIT) und FFmpeg (LGPL/GPL).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Anhalten</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Überspringen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Warteschlange wird geleert</source>
         <translation type="unfinished"></translation>
     </message>

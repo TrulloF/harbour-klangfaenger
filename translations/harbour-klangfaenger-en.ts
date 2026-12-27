@@ -525,6 +525,14 @@ Uses %1 (MIT), %2 (Unlicense), %3 (MIT) and FFmpeg (LGPL/GPL).</translation>
         <translation>Clear queue</translation>
     </message>
     <message>
+        <source>Anhalten</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Überspringen</source>
+        <translation>Skip</translation>
+    </message>
+    <message>
         <source>Warteschlange wird geleert</source>
         <translation>Clearing queue</translation>
     </message>

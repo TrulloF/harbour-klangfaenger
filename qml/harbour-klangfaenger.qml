@@ -69,8 +69,11 @@ ApplicationWindow {
             for (var i = 0; i < parsed.length; ++i) {
                 var e = parsed[i]
                 if (e && typeof e.url === "string" && /^https:\/\/open\.spotify\.com\//.test(e.url)) {
-                    restored.push({ "url": e.url, "name": String(e.name || ""),
-                                    "detail": String(e.detail || ""), "cover": String(e.cover || "") })
+                    var only = Array.isArray(e.only) ? e.only.filter(function(u) {
+                        return typeof u === "string" && /^https:\/\/open\.spotify\.com\//.test(u)
+                    }) : []
+                    restored.push({ "url": e.url, "name": String(e.name || ""), "detail": String(e.detail || ""),
+                                    "cover": String(e.cover || ""), "only": only })
                 }
             }
         } catch (err) {
@@ -110,6 +113,26 @@ ApplicationWindow {
             var copy = queue.slice()
             copy.splice(i, 1)
             queue = copy
+        }
+    }
+
+    // Stop the whole queue: the main page cancels the job, puts the album in
+    // progress back to the front, and the queue waits for "Starten" again.
+    // An album that was started by hand goes to the front, too.
+    property bool stopping: false
+
+    function stopQueue() {
+        if (!Backend.busy) {
+            return
+        }
+        if (queue.length === 0 && !currentQueued) {
+            Backend.cancel()    // no queue, nothing to keep
+            return
+        }
+        stopping = true
+        // a track picked on YouTube cannot wait in the queue: let it finish
+        if (Backend.command !== "pick") {
+            Backend.cancel()
         }
     }
 
