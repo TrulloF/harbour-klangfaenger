@@ -485,12 +485,6 @@ Uses %1 (MIT), %2 (Unlicense), %3 (MIT) and FFmpeg (LGPL/GPL).</translation>
         <translation>%1 of %2 tracks present</translation>
     </message>
     <message>
-        <source>
-Zum Auswählen einzelne Titel antippen.</source>
-        <translation>
-Tap single tracks to select them.</translation>
-    </message>
-    <message>
         <source>Warteschlange: 1 Album</source>
         <translation>Queue: 1 album</translation>
     </message>
@@ -569,6 +563,18 @@ Tap single tracks to select them.</translation>
     <message>
         <source>ausgewählt</source>
         <translation>selected</translation>
+    </message>
+    <message>
+        <source>%1 von %2 vorhanden</source>
+        <translation>%1 of %2 present</translation>
+    </message>
+    <message>
+        <source>%1 ausgewählt</source>
+        <translation>%1 selected</translation>
+    </message>
+    <message>
+        <source>Titel antippen wählt sie aus</source>
+        <translation>Tap tracks to select them</translation>
     </message>
 </context>
 <context>

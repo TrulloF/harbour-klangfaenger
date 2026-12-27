@@ -484,11 +484,6 @@ Benutzt %1 (MIT), %2 (Unlicense), %3 (MIT) und FFmpeg (LGPL/GPL).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>
-Zum Auswählen einzelne Titel antippen.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Warteschlange: 1 Album</source>
         <translation type="unfinished"></translation>
     </message>
@@ -566,6 +561,18 @@ Zum Auswählen einzelne Titel antippen.</source>
     </message>
     <message>
         <source>ausgewählt</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 von %2 vorhanden</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 ausgewählt</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Titel antippen wählt sie aus</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

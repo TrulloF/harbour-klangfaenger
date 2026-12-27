@@ -43,4 +43,12 @@ CoverBackground {
             text: app.queue.length === 1 ? qsTr("1 wartet") : qsTr("%1 warten").arg(app.queue.length)
         }
     }
+
+    CoverActionList {
+        enabled: Backend.busy && Backend.command !== "status"
+        CoverAction {
+            iconSource: "image://theme/icon-cover-cancel"
+            onTriggered: Backend.cancel()
+        }
+    }
 }

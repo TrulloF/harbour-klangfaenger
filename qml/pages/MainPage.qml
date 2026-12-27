@@ -393,9 +393,30 @@ Page {
         loadSharedLink()
     }
 
+    // --- bar at the bottom ---
+    // There while something can be loaded or cancelled. The check for present
+    // tracks (status) follows a fetched list and leaves the bar as it is.
+    readonly property bool checking: Backend.busy && Backend.command === "status"
+    readonly property bool working: Backend.busy && !checking
+    readonly property bool barWanted: ready && (working || app.okCount < app.trackCount)
+    onBarWantedChanged: updateBar()
+    onCheckingChanged: updateBar()
+
+    function updateBar() {
+        if (!checking) {
+            actionBar.open = barWanted
+        }
+    }
+
     SilicaListView {
         id: list
-        anchors.fill: parent
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+            bottom: actionBar.top
+        }
+        clip: actionBar.height > 0
         model: page.ready ? tracks : null
 
         // ListView lets a growing header (queue, messages) grow upwards out
@@ -542,16 +563,6 @@ Page {
                     onClicked: page.loadLink(urlField.text)
                 }
                 Button {
-                    visible: !Backend.busy && app.trackCount > 0 && app.okCount < app.trackCount
-                    text: page.selectedCount > 0 ? qsTr("Laden (%1)").arg(page.selectedCount) : qsTr("Alle laden")
-                    onClicked: page.selectedCount > 0 ? page.downloadSelected() : page.downloadAll()
-                }
-                Button {
-                    visible: Backend.busy && Backend.command !== "status"
-                    text: qsTr("Abbrechen")
-                    onClicked: Backend.cancel()
-                }
-                Button {
                     visible: Backend.busy && Backend.command !== "status" && !!page.queueableLink(urlField.text)
                     text: qsTr("Später laden")
                     onClicked: {
@@ -571,21 +582,21 @@ Page {
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2*x
-                visible: page.ready && (Backend.busy || app.trackCount > 0 || (Backend.albumsBusy && page.albumsPending))
+                // progress and the hint on selecting are in the bar at the bottom
+                visible: text.length > 0
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryHighlightColor
                 text: {
+                    if (!page.ready)
+                        return ""
                     if (Backend.busy && Backend.command === "list")
                         return qsTr("Titelliste wird von Spotify geholt… das kann ein, zwei Minuten dauern.")
                     if (Backend.albumsBusy && page.albumsPending)
                         return qsTr("Alben werden von Spotify geholt…")
-                    if (app.trackCount === 0)
-                        return ""
-                    return qsTr("%1 von %2 Titeln vorhanden").arg(app.okCount).arg(app.trackCount)
-                            + (Backend.busy && page.logLine ? "\n" + page.logLine : "")
-                            + (!Backend.busy && page.selectedCount === 0 && app.okCount < app.trackCount
-                               ? qsTr("\nZum Auswählen einzelne Titel antippen.") : "")
+                    if (app.trackCount > 0 && app.okCount === app.trackCount)
+                        return qsTr("%1 von %2 Titeln vorhanden").arg(app.okCount).arg(app.trackCount)
+                    return ""
                 }
             }
 
@@ -771,5 +782,90 @@ Page {
         }
 
         VerticalScrollDecorator { }
+    }
+
+    // Not a DockedPanel: that one can be swiped away, and with it the only
+    // way to cancel.
+    Item {
+        id: actionBar
+        property bool open: false
+
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: open ? Theme.itemSizeLarge : 0
+        visible: height > 0
+        clip: true
+        Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
+
+        PanelBackground {
+            width: parent.width
+            height: Theme.itemSizeLarge
+        }
+
+        // share of the tracks that are there
+        Rectangle {
+            visible: app.trackCount > 0
+            width: parent.width * app.okCount / Math.max(1, app.trackCount)
+            height: Theme.paddingSmall / 2
+            color: Theme.highlightColor
+            Behavior on width { NumberAnimation { duration: 200 } }
+        }
+
+        Item {
+            width: parent.width
+            height: Theme.itemSizeLarge
+
+            Column {
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    right: actionButton.left
+                    rightMargin: Theme.paddingLarge
+                    verticalCenter: parent.verticalCenter
+                }
+                Label {
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    text: page.working && Backend.command === "list" ? qsTr("Titelliste wird geholt")
+                        : app.trackCount > 0 ? qsTr("%1 von %2 vorhanden").arg(app.okCount).arg(app.trackCount)
+                        : qsTr("Läuft")
+                }
+                Label {
+                    width: parent.width
+                    visible: text.length > 0
+                    truncationMode: TruncationMode.Fade
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryHighlightColor
+                    text: page.working ? page.logLine
+                        : page.selectedCount > 0 ? qsTr("%1 ausgewählt").arg(page.selectedCount)
+                        : qsTr("Titel antippen wählt sie aus")
+                }
+            }
+
+            Button {
+                id: actionButton
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                preferredWidth: Theme.buttonWidthSmall
+                enabled: !page.checking
+                text: page.working ? qsTr("Abbrechen")
+                    : page.selectedCount > 0 ? qsTr("Laden (%1)").arg(page.selectedCount) : qsTr("Alle laden")
+                onClicked: {
+                    if (page.working) {
+                        Backend.cancel()
+                    } else if (page.selectedCount > 0) {
+                        page.downloadSelected()
+                    } else {
+                        page.downloadAll()
+                    }
+                }
+            }
+        }
     }
 }
