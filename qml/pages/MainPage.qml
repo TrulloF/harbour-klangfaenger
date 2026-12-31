@@ -744,6 +744,13 @@ Page {
             readonly property bool marked: model.selected && model.state !== "ok"
             highlighted: down || menuOpen || marked
 
+            CountdownRow {
+                countdowns: fileActions.countdowns
+                owner: page
+                path: model.file
+                target: item.contentItem
+            }
+
             menu: ContextMenu {
                 MenuItem {
                     visible: model.state === "ok" && !!model.file
