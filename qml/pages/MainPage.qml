@@ -12,13 +12,15 @@ Page {
 
     ListModel { id: tracks }
 
-    function indexOf(url) {
+    // all rows of a track: a playlist can hold it more than once
+    function rowsOf(url) {
+        var rows = []
         for (var i = 0; i < tracks.count; ++i) {
             if (tracks.get(i).url === url) {
-                return i
+                rows.push(i)
             }
         }
-        return -1
+        return rows
     }
 
     property int selectedCount: 0
@@ -344,8 +346,7 @@ Page {
                 albumsPending = false
                 break
             case "state":
-                var index = indexOf(event.url)
-                if (index >= 0) {
+                rowsOf(event.url).forEach(function(index) {
                     // "fehlt" is for tracks that could not be downloaded, not
                     // for those nobody has asked for yet
                     tracks.setProperty(index, "state",
@@ -354,14 +355,13 @@ Page {
                     if (event.file) {
                         tracks.setProperty(index, "file", event.file)
                     }
-                    updateCounts()
-                }
+                })
+                updateCounts()
                 break
             case "stage":
-                index = indexOf(event.url)
-                if (index >= 0) {
+                rowsOf(event.url).forEach(function(index) {
                     tracks.setProperty(index, "stage", event.stage)
-                }
+                })
                 break
             case "log":
                 logLine = event.line
