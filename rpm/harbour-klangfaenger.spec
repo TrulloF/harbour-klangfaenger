@@ -1,6 +1,6 @@
 Name:       harbour-klangfaenger
 Summary:    Music downloader for Spotify links (spotDL)
-Version:    0.5.7
+Version:    0.5.9
 Release:    1
 Group:      Qt/Qt
 License:    MIT

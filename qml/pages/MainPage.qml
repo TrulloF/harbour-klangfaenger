@@ -490,14 +490,16 @@ Page {
                 onClicked: page.selectAll(page.selectedCount === 0)
             }
             MenuItem {
-                // while a job runs, loadLink() puts the link into the queue
-                visible: page.ready && Clipboard.hasText && !!page.spotifyLink(Clipboard.text)
-                enabled: !Backend.busy || (Backend.command !== "status"
-                                           && (page.isArtistLink(page.spotifyLink(Clipboard.text))
-                                               || !!page.queueableLink(Clipboard.text)))
-                text: Backend.busy && !page.isArtistLink(page.spotifyLink(Clipboard.text))
+                readonly property string link: Clipboard.hasText ? page.spotifyLink(Clipboard.text) : ""
+
+                // dimmed without a link; while a job runs, loadLink() puts it into the queue
+                visible: page.ready
+                enabled: !!link && (!Backend.busy || (Backend.command !== "status"
+                                                     && (page.isArtistLink(link)
+                                                         || !!page.queueableLink(link))))
+                text: Backend.busy && !page.isArtistLink(link)
                       ? qsTr("Link aus der Zwischenablage später laden") : qsTr("Link aus der Zwischenablage laden")
-                onClicked: page.loadLink(Clipboard.text)
+                onClicked: page.loadLink(link)
             }
         }
 
@@ -578,6 +580,18 @@ Page {
                 EnterKey.onClicked: {
                     focus = false
                     page.loadLink(text)
+                }
+
+                // takes the copied link, dimmed without a new one; the field
+                // keeps the last link, so it is replaced
+                rightItem: IconButton {
+                    readonly property string link: Clipboard.hasText ? page.spotifyLink(Clipboard.text) : ""
+
+                    width: icon.width + 2 * Theme.paddingMedium
+                    height: icon.height
+                    enabled: !!link && link !== urlField.text.trim()
+                    icon.source: "image://theme/icon-m-clipboard"
+                    onClicked: urlField.text = link
                 }
             }
 
